@@ -753,6 +753,7 @@ public class DesignSystemTest {
                 }
                 MessageModel photo = new MessageModel("theme-photo", "user", "", "IMAGE", Timestamp.now());
                 photo.setFileName("Test photo.jpg");
+                photo.setMediaSize(jpeg.length);
                 photo.setImage(jpeg);
                 session.addMessage(photo);
                 session.changed(session.getActiveChatId());
@@ -761,6 +762,7 @@ public class DesignSystemTest {
             screen.onActivity(activity -> {
                 View preview = activity.findViewById(R.id.imgAttached);
                 assertNotNull(preview);
+                assertEquals(View.GONE, activity.findViewById(R.id.cardMessageContainer).getVisibility());
                 assertTrue(preview.performClick());
             });
             String close = InstrumentationRegistry.getInstrumentation().getTargetContext().getString(R.string.crux_close);

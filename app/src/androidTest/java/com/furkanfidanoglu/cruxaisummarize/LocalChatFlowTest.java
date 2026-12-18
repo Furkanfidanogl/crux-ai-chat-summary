@@ -466,6 +466,36 @@ public class LocalChatFlowTest {
         }
     }
 
+    @Test public void normalDocxReaderAllowsCaptureButPdfRemainsProtected() throws Exception {
+        assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("localChat")));
+        FirebaseAuth auth = FirebaseAuth.getInstance(configureLocalFirebase());
+        createDemoAccount(auth);
+        try (ActivityScenario<HomeActivity> screen = ActivityScenario.launch(HomeActivity.class)) {
+            screen.onActivity(activity -> activity.findViewById(R.id.btnNewChat).performClick());
+            for (String name : new String[]{"sample.DOCX", "sample.pdf"}) {
+                screen.onActivity(activity -> {
+                    MessageModel file = new MessageModel("reader", "user", name, "DOC", Timestamp.now());
+                    file.setFileName(name);
+                    com.furkanfidanoglu.cruxaisummarize.util.helpers.AttachmentReader.open(
+                            activity.findViewById(R.id.etMessage), file, null, "Synthetic preview");
+                });
+                androidx.test.espresso.Espresso.onView(
+                        androidx.test.espresso.matcher.ViewMatchers.withText("Synthetic preview"))
+                        .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+                        .check((view, error) -> {
+                            if (error != null) throw error;
+                            android.view.WindowManager.LayoutParams params =
+                                    (android.view.WindowManager.LayoutParams) view.getRootView().getLayoutParams();
+                            assertEquals(name.endsWith(".pdf"),
+                                    (params.flags & android.view.WindowManager.LayoutParams.FLAG_SECURE) != 0);
+                        });
+                androidx.test.espresso.Espresso.pressBack();
+            }
+        } finally {
+            auth.signOut();
+        }
+    }
+
     @Test public void retryUsesSameStagedFileAndMessage() throws Exception {
         assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("localChat")));
         FirebaseApp app = configureLocalFirebase();
@@ -486,6 +516,14 @@ public class LocalChatFlowTest {
                 delivery.start();
             });
             waitForState(screen, ChatDelivery.State.FAILED);
+            DesignSystemTest.capture("delivery-notice");
+            screen.onActivity(activity -> {
+                View retry = activity.findViewById(R.id.btnRetryChat);
+                View dismiss = activity.findViewById(R.id.btnCancelChat);
+                assertEquals(View.VISIBLE, dismiss.getVisibility());
+                assertEquals(retry.getTop(), dismiss.getTop(), 2);
+                assertTrue(retry.getLeft() >= dismiss.getRight() || dismiss.getLeft() >= retry.getRight());
+            });
             assertTrue(staged.exists());
             try (java.io.FileOutputStream out = new java.io.FileOutputStream(staged)) {
                 out.write("synthetic".getBytes(java.nio.charset.StandardCharsets.UTF_8));

@@ -45,7 +45,7 @@
     <string name="crux_chat_saving">Enregistrement de la discussion…</string>
     <string name="crux_chat_save_failed">La réponse est prête. Réessayez pour l’enregistrer.</string>
     <string name="crux_chat_link_failed">Impossible de lire la page. Réessayez.</string>
-    <string name="crux_chat_upload_failed">Impossible d’envoyer la pièce jointe. Réessayez.</string>
+    <string name="crux_chat_upload_failed">Impossible d’envoyer la pièce jointe.</string>
     <string name="crux_chat_invalid_response">Le serveur a renvoyé une réponse inattendue.</string>
     <string name="crux_chat_reply_actions">Options de la réponse</string>
     <string name="crux_chat_copy">Copier la réponse</string>

@@ -45,7 +45,7 @@
     <string name="crux_chat_saving">Saving chat…</string>
     <string name="crux_chat_save_failed">Your reply is here. Try again to save it.</string>
     <string name="crux_chat_link_failed">Couldn’t read the page. Try again.</string>
-    <string name="crux_chat_upload_failed">Couldn’t upload the attachment. Try again.</string>
+    <string name="crux_chat_upload_failed">Couldn’t upload the attachment.</string>
     <string name="crux_chat_invalid_response">The server returned an unexpected response.</string>
     <string name="crux_chat_reply_actions">Reply actions</string>
     <string name="crux_chat_copy">Copy reply</string>

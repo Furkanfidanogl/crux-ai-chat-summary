@@ -45,7 +45,7 @@
     <string name="crux_chat_saving">Chat wird gespeichert…</string>
     <string name="crux_chat_save_failed">Die Antwort ist da. Versuche erneut, sie zu speichern.</string>
     <string name="crux_chat_link_failed">Die Seite konnte nicht gelesen werden. Versuche es erneut.</string>
-    <string name="crux_chat_upload_failed">Der Anhang konnte nicht hochgeladen werden. Versuche es erneut.</string>
+    <string name="crux_chat_upload_failed">Der Anhang konnte nicht hochgeladen werden.</string>
     <string name="crux_chat_invalid_response">Der Server hat unerwartet geantwortet.</string>
     <string name="crux_chat_reply_actions">Antwortoptionen</string>
     <string name="crux_chat_copy">Antwort kopieren</string>

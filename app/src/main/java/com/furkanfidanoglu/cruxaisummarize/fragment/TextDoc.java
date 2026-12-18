@@ -1118,13 +1118,13 @@ public class TextDoc extends Fragment {
         boolean running = state == ChatDelivery.State.PREPARING || state == ChatDelivery.State.GENERATING;
         boolean canceled = state == ChatDelivery.State.CANCELED;
         boolean error = actionable || historyLoadFailed;
-        binding.chatStatus.setBackgroundResource(error ? R.drawable.crux_message_error
+        binding.chatStatus.setBackgroundResource(error ? R.drawable.crux_delivery_notice
                 : state == ChatDelivery.State.SAVING || canceled ? R.drawable.crux_message_status
                 : R.drawable.crux_message_loading);
         binding.chatStatusText.setTextColor(androidx.core.content.ContextCompat.getColor(
-                requireContext(), error ? R.color.crux_danger : R.color.crux_text));
+                requireContext(), R.color.crux_text));
         binding.chatStatusText.setCompoundDrawablesRelativeWithIntrinsicBounds(error
-                ? android.R.drawable.ic_dialog_alert : 0, 0, 0, 0);
+                ? R.drawable.ic_delivery_notice : 0, 0, 0, 0);
         binding.chatStatusText.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(
                 androidx.core.content.ContextCompat.getColor(requireContext(), R.color.crux_danger)));
         if (state == ChatDelivery.State.SAVING) binding.chatStatus.setBackground(null);

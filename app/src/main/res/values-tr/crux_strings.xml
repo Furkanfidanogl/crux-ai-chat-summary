@@ -45,7 +45,7 @@
     <string name="crux_chat_saving">Sohbet kaydediliyor…</string>
     <string name="crux_chat_save_failed">Yanıt hazır. Kaydetmek için tekrar dene.</string>
     <string name="crux_chat_link_failed">Sayfa okunamadı. Tekrar dene.</string>
-    <string name="crux_chat_upload_failed">Dosya yüklenemedi. Tekrar dene.</string>
+    <string name="crux_chat_upload_failed">Dosya yüklenemedi.</string>
     <string name="crux_chat_invalid_response">Sunucudan beklenmeyen bir yanıt geldi.</string>
     <string name="crux_chat_reply_actions">Yanıt seçenekleri</string>
     <string name="crux_chat_copy">Yanıtı kopyala</string>

@@ -45,7 +45,7 @@
     <string name="crux_chat_saving">채팅 저장 중…</string>
     <string name="crux_chat_save_failed">응답이 준비되었습니다. 다시 시도하여 저장하세요.</string>
     <string name="crux_chat_link_failed">페이지를 읽지 못했습니다. 다시 시도하세요.</string>
-    <string name="crux_chat_upload_failed">파일을 업로드하지 못했습니다. 다시 시도하세요.</string>
+    <string name="crux_chat_upload_failed">파일을 업로드하지 못했습니다.</string>
     <string name="crux_chat_invalid_response">서버에서 예상치 못한 응답을 받았습니다.</string>
     <string name="crux_chat_reply_actions">응답 옵션</string>
     <string name="crux_chat_copy">응답 복사</string>
