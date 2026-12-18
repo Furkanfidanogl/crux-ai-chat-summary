@@ -496,6 +496,52 @@ public class LocalChatFlowTest {
         }
     }
 
+    @Test public void mixedDocumentsSurviveShortFollowUp() throws Exception {
+        assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("localChat")));
+        FirebaseAuth auth = FirebaseAuth.getInstance(configureLocalFirebase());
+        createDemoAccount(auth);
+        SessionManager session = SessionManager.getInstance();
+        java.io.File staged = java.io.File.createTempFile("mixed-", ".pdf",
+                InstrumentationRegistry.getInstrumentation().getTargetContext().getCacheDir());
+        try (ActivityScenario<HomeActivity> screen = ActivityScenario.launch(HomeActivity.class)) {
+            android.graphics.pdf.PdfDocument pdf = new android.graphics.pdf.PdfDocument();
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(staged)) {
+                var page = pdf.startPage(new android.graphics.pdf.PdfDocument.PageInfo.Builder(400, 400, 1).create());
+                android.graphics.Paint ink = new android.graphics.Paint();
+                ink.setTextSize(18);
+                page.getCanvas().drawText("PDFMARKER", 20, 50, ink);
+                pdf.finishPage(page);
+                pdf.writeTo(out);
+            } finally { pdf.close(); }
+            screen.onActivity(activity -> activity.findViewById(R.id.btnNewChat).performClick());
+            String chat = sessionId(screen, session);
+            screen.onActivity(activity -> {
+                java.util.List<ChatDelivery.Part> parts = new java.util.ArrayList<>();
+                for (String marker : new String[]{null, "ALPHAMARKER", "BETAMARKER"}) {
+                    AttachmentFormat format = marker == null ? AttachmentFormat.PDF : AttachmentFormat.DOCX;
+                    String name = marker == null ? "source.pdf" : "source.docx";
+                    MessageModel item = new MessageModel(UUID.randomUUID().toString(), "user", name, "DOC", Timestamp.now());
+                    item.setFileName(name);
+                    item.setMediaMime(format.mime);
+                    item.setDocumentText(marker);
+                    parts.add(new ChatDelivery.Part(item, format, marker == null ? staged : null, marker));
+                }
+                ChatDelivery delivery = new ChatDelivery(activity, auth.getCurrentUser(), chat, true,
+                        parts.get(0).item, java.util.Collections.emptyList(), "Mixed sources", null, staged, AttachmentFormat.PDF);
+                delivery.setBatch(parts);
+                assertTrue(session.register(delivery));
+                delivery.start();
+            });
+            waitFor(screen, activity -> session.getActiveMessages().size() == 4);
+            screen.onActivity(activity -> sendText(activity, "Evet"));
+            waitFor(screen, activity -> session.getActiveMessages().size() == 6);
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(session::clearSession);
+            auth.signOut();
+            staged.delete();
+        }
+    }
+
     @Test public void retryUsesSameStagedFileAndMessage() throws Exception {
         assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("localChat")));
         FirebaseApp app = configureLocalFirebase();
@@ -672,6 +718,21 @@ public class LocalChatFlowTest {
                 return status != null && activity.getString(R.string.crux_plan_usage,
                         activity.getString(R.string.label_plan_free), 10, 10).contentEquals(status.getText());
             });
+            fixture(scenario, "usage-premium");
+            for (int i = 0; i < 2; i++) {
+                screen.onActivity(activity -> {
+                    assertTrue(activity.findViewById(R.id.tvUsage).performClick());
+                    assertEquals(View.GONE, activity.findViewById(R.id.btnUpgrade).getVisibility());
+                    assertEquals(View.GONE, activity.findViewById(R.id.tvPrice).getVisibility());
+                });
+                waitFor(screen, activity -> activity.getString(R.string.crux_plan_usage,
+                        activity.getString(R.string.label_plan_premium), 29, 30)
+                        .contentEquals(activity.<android.widget.TextView>findViewById(R.id.tvUsage).getText()));
+                screen.onActivity(activity -> {
+                    assertEquals(View.GONE, activity.findViewById(R.id.btnUpgrade).getVisibility());
+                    assertEquals(View.GONE, activity.findViewById(R.id.tvPrice).getVisibility());
+                });
+            }
         } finally {
             fixture(scenario, "usage-online");
             if (!wasAirplane) try (var shell = new android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation
@@ -1179,20 +1240,20 @@ public class LocalChatFlowTest {
             int[] length = {0};
             String full = session.getActiveMessages().get(1).getContent();
             screen.onActivity(activity -> {
-                length[0] = activity.<android.widget.TextView>findViewById(R.id.textBotMessage).length();
+                length[0] = activity.<com.furkanfidanoglu.cruxaisummarize.view.ReplyTextView>findViewById(R.id.textBotMessage).visibleLength();
                 assertTrue(length[0] > 0 && length[0] < full.length());
                 navigateForOfflineProbe(activity, R.id.nav_history);
             });
             waitFor(screen, activity -> activity.findViewById(R.id.rvHistory) != null);
             screen.onActivity(activity -> activity.getOnBackPressedDispatcher().onBackPressed());
             waitFor(screen, activity -> activity.findViewById(R.id.textBotMessage) != null);
-            screen.onActivity(activity -> assertTrue(activity.<android.widget.TextView>findViewById(
-                    R.id.textBotMessage).length() >= length[0]));
+            screen.onActivity(activity -> assertTrue(activity.<com.furkanfidanoglu.cruxaisummarize.view.ReplyTextView>findViewById(
+                    R.id.textBotMessage).visibleLength() >= length[0]));
             DesignSystemTest.capture("reply-progress");
             screen.recreate();
             waitFor(screen, activity -> {
                 android.widget.TextView reply = activity.findViewById(R.id.textBotMessage);
-                return reply != null && full.contentEquals(reply.getText());
+                return reply != null && full.contentEquals(reply.getText()) && activity.findViewById(R.id.copyReply).isShown();
             });
             DesignSystemTest.capture("reply-final");
             var messages = FirebaseFirestore.getInstance(app).collection("users/" + uid + "/chats/" + id + "/messages");

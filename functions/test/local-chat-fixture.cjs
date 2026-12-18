@@ -6,6 +6,7 @@ const firestorePort = process.env.FIRESTORE_EMULATOR_HOST === "127.0.0.1:8181" ?
 const reconnect = new Map();
 const firestoreSockets = new Set();
 let blockedBy = null;
+let premiumBy = null;
 let usageBlockedBy = null;
 let emptyBy = null;
 
@@ -30,10 +31,15 @@ const firestoreProxy = net.createServer(client => {
 firestoreProxy.listen(18080, "127.0.0.1");
 
 const fixture = http.createServer(async (request, response) => {
-  const control = /^\/fixture\/([0-9a-f-]{36})\/(status|release|calls|disconnect|connect|usage-offline|usage-online|usage-empty)$/.exec(request.url);
+  const control = /^\/fixture\/([0-9a-f-]{36})\/(status|release|calls|disconnect|connect|usage-offline|usage-online|usage-premium|usage-empty)$/.exec(request.url);
   if (control) {
     const [, scenario, action] = control;
     const state = reconnect.get(scenario);
+    if (action === "usage-premium" && request.method === "POST") {
+      premiumBy = scenario;
+      response.end("premium");
+      return;
+    }
     if (action === "usage-empty" && request.method === "POST") {
       emptyBy = scenario;
       response.end("empty");
@@ -45,6 +51,7 @@ const fixture = http.createServer(async (request, response) => {
       return;
     }
     if (action === "usage-online" && request.method === "POST") {
+      if (premiumBy === scenario) premiumBy = null;
       if (emptyBy === scenario) emptyBy = null;
       if (usageBlockedBy === scenario) usageBlockedBy = null;
       response.end("online");
@@ -81,7 +88,7 @@ const fixture = http.createServer(async (request, response) => {
     if (!request.headers.authorization?.startsWith("Bearer ")) {
       send(401, { error: { status: "UNAUTHENTICATED" } });
     } else {
-      send(200, { data: { plan: "free", remaining: emptyBy ? 0 : 10, limit: 10, freeLimit: 10, premiumLimit: 30,
+      send(200, { data: { plan: premiumBy ? "premium" : "free", remaining: premiumBy ? 29 : emptyBy ? 0 : 10, limit: premiumBy ? 30 : 10, freeLimit: 10, premiumLimit: 30,
         summaries: 0, savedMinutes: 0 } });
     }
     return;
@@ -136,7 +143,21 @@ const fixture = http.createServer(async (request, response) => {
       assert.equal(data.history.at(-1).text, "Older 71");
       assert.match(data.memory, /Assistant: Older 7/);
     }
-    if (data.text === "Three documents") {
+    if (data.text?.endsWith("Mixed sources")) {
+      assert.match(data.text, /^There are 3 separate sources/);
+      assert.equal(data.attachments.length, 3);
+      assert.equal(data.attachments[0].mediaType, "DOC");
+      assert.equal(data.attachments[1].text, "ALPHAMARKER");
+      assert.equal(data.attachments[2].text, "BETAMARKER");
+    }
+    if (data.text === "Evet") {
+      const excerpts = data.history.map(item => item.text).join("\n");
+      assert.match(excerpts, /PDFMARKER[\s\S]*ALPHAMARKER[\s\S]*BETAMARKER/);
+      assert.doesNotMatch(excerpts, /uploads\//);
+      assert.equal(data.attachments, undefined);
+      assert.equal(data.mediaUrl, undefined);
+    }
+    if (data.text?.endsWith("Three documents")) {
       assert.equal(data.attachments.length, 3);
       assert.equal(new Set(data.attachments.map(part => part.mediaUrl)).size, 3);
       assert.ok(data.attachments.every(part => part.mediaType === "DOC"));
