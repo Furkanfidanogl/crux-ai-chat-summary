@@ -23,6 +23,33 @@ public final class ChatContext {
         return text.substring(0, end);
     }
 
+    /** Older history rows can end inside a bold span because they were clipped first. */
+    public static String historyTitle(String text) {
+        if (text == null) return "";
+        StringBuilder plain = new StringBuilder();
+        int code = 0;
+        for (int i = 0; i < text.length();) {
+            char c = text.charAt(i);
+            if (c == '`') {
+                int end = i + 1;
+                while (end < text.length() && text.charAt(end) == c) end++;
+                if (code == 0) code = end - i;
+                else if (code == end - i) code = 0;
+                plain.append(text, i, end);
+                i = end;
+            } else if (code == 0 && text.startsWith("**", i)
+                    && (i == 0 || text.charAt(i - 1) != '\\')
+                    && (i > 0 && !Character.isWhitespace(text.charAt(i - 1))
+                        || i + 2 < text.length() && !Character.isWhitespace(text.charAt(i + 2)))) {
+                i += 2;
+            } else {
+                plain.append(c);
+                i++;
+            }
+        }
+        return plain.toString();
+    }
+
     public static boolean hasText(String text) {
         return text != null && text.codePoints().anyMatch(ch ->
                 !(ch >= 9 && ch <= 13) && ch != 32 && ch != 160 && ch != 0x1680

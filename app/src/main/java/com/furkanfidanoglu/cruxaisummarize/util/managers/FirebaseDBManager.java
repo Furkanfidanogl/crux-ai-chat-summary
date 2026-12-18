@@ -178,7 +178,7 @@ public class FirebaseDBManager {
     }
 
     public static MessageModel historyPreview(String chatId, MessageModel reply) {
-        String text = reply.getContent();
+        String text = ChatContext.historyTitle(reply.getContent());
         String title = ChatContext.clip(text, 48);
         if (title.length() < text.length()) title += "…";
         return new MessageModel(chatId, "history", title, "TEXT", reply.getTimestamp());

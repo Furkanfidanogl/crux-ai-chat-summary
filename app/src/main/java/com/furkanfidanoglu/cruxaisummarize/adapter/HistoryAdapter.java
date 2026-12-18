@@ -116,7 +116,7 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.ViewHold
 
         public void bind(MessageModel item, OnItemClickListener listener, OnItemLongClickListener longListener) {
 
-            String fullContent = item.getContent() != null ? item.getContent() : "";
+            String fullContent = com.furkanfidanoglu.cruxaisummarize.data.model.ChatContext.historyTitle(item.getContent());
             // "New Chat" -> Strings
             tvTitle.setText(fullContent.isEmpty() ? itemView.getContext().getString(R.string.new_chat_title) : fullContent);
 

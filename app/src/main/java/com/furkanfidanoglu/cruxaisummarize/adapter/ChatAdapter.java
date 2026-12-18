@@ -286,7 +286,7 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             String displayText = AttachmentFormat.safeDisplayText(message.getContent());
             String fileName = AttachmentFormat.safeName(message.getFileName());
             boolean hasText = displayText != null && !displayText.trim().isEmpty();
-            boolean hasFileName = !fileName.isEmpty();
+            boolean hasFileName = !"IMAGE".equals(type) && !fileName.isEmpty();
             boolean readable = hasFileName && ("DOC".equals(type) || "AUDIO".equals(type));
             // Selectable text consumes the first tap for focus. Selection lives in the reader.
             tvMessage.setTextIsSelectable(!readable);
@@ -342,7 +342,7 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 android.text.SpannableString styled = new android.text.SpannableString(tvMessage.getText());
                 int offset = styled.toString().lastIndexOf(size);
                 if (offset >= 0) {
-                    styled.setSpan(new android.text.style.RelativeSizeSpan(0.87f), offset,
+                    styled.setSpan(new android.text.style.RelativeSizeSpan(0.78f), offset,
                             offset + size.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     tvMessage.setText(styled, TextView.BufferType.SPANNABLE);
                 }

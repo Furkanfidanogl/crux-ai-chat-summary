@@ -81,7 +81,10 @@ public final class AttachmentReader {
         body.addView(new ProgressBar(context),new FrameLayout.LayoutParams(dp(36),dp(36),Gravity.CENTER));
         root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         dialog.setContentView(root);
-        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        if (SessionManager.getInstance().isTemporary()
+                || !filename.toLowerCase(java.util.Locale.ROOT).endsWith(".docx")) {
+            dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
     }
 
     private int dp(int n) { return Math.round(n * context.getResources().getDisplayMetrics().density); }

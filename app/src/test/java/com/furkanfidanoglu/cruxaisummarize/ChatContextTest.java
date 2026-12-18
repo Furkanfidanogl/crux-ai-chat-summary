@@ -15,6 +15,13 @@ import java.util.Map;
 import static org.junit.Assert.*;
 
 public class ChatContextTest {
+    @Test public void historyTitleHandlesOldTruncatedBoldAndKeepsCode() {
+        assertEquals("Kısaca: Sofra Art…", ChatContext.historyTitle("Kısaca: **Sofra Art…"));
+        assertEquals("Özet ve not", ChatContext.historyTitle("**Özet** ve **not**"));
+        assertEquals("`**kod**` 2 ** 3", ChatContext.historyTitle("`**kod**` 2 ** 3"));
+        assertEquals("", ChatContext.historyTitle(null));
+    }
+
     @Test public void documentReaderTextIsNotConversationContext() {
         MessageModel m = new MessageModel("test", "user", "report.xlsx", "DOC", null);
         m.setFileName("report.xlsx");
