@@ -5,7 +5,7 @@
 **Compare up to three files in one conversation.**<br>
 Ask a question on Android, then reopen the source to check the answer.
 
-[Watch in Turkish](https://cruxai.netlify.app/demo/crux-tr.mp4) &nbsp; · &nbsp; [Watch in English](https://cruxai.netlify.app/demo/crux-en.mp4) &nbsp; · &nbsp; [Get it on Google Play](https://play.google.com/store/apps/details?id=com.furkanfidanoglu.cruxaisummarize)
+[Türkçe izle](https://cruxai.netlify.app/demo/crux-tr.mp4) &nbsp; · &nbsp; [Watch in English](https://cruxai.netlify.app/demo/crux-en.mp4) &nbsp; · &nbsp; [Get it on Google Play](https://play.google.com/store/apps/details?id=com.furkanfidanoglu.cruxaisummarize)
 
 </div>
 
