@@ -676,6 +676,43 @@ public class LocalChatFlowTest {
         }
     }
 
+    @Test public void premiumRefreshNeverShowsPurchaseControls() throws Exception {
+        assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("localChat")));
+        FirebaseAuth auth = FirebaseAuth.getInstance(configureLocalFirebase());
+        createDemoAccount(auth);
+        String scenario = UUID.randomUUID().toString();
+        try (ActivityScenario<HomeActivity> screen = ActivityScenario.launch(HomeActivity.class)) {
+            fixture(scenario, "usage-premium");
+            screen.onActivity(activity -> navigateForOfflineProbe(activity, R.id.plans));
+            waitFor(screen, activity -> {
+                android.widget.TextView status = activity.findViewById(R.id.tvUsage);
+                return status != null && activity.getString(R.string.crux_plan_usage,
+                        activity.getString(R.string.label_plan_premium), 29, 30).contentEquals(status.getText());
+            });
+            for (int i = 0; i < 2; i++) {
+                screen.onActivity(activity -> {
+                    assertTrue(activity.findViewById(R.id.tvUsage).performClick());
+                    assertEquals(View.GONE, activity.findViewById(R.id.btnUpgrade).getVisibility());
+                    assertEquals(View.GONE, activity.findViewById(R.id.tvPrice).getVisibility());
+                });
+                waitFor(screen, activity -> activity.getString(R.string.crux_plan_usage,
+                        activity.getString(R.string.label_plan_premium), 29, 30)
+                        .contentEquals(activity.<android.widget.TextView>findViewById(R.id.tvUsage).getText()));
+                screen.onActivity(activity -> {
+                    assertEquals(View.GONE, activity.findViewById(R.id.btnUpgrade).getVisibility());
+                    assertEquals(View.GONE, activity.findViewById(R.id.tvPrice).getVisibility());
+                });
+            }
+            fixture(scenario, "usage-online");
+            screen.onActivity(activity -> activity.findViewById(R.id.tvUsage).performClick());
+            waitFor(screen, activity -> activity.findViewById(R.id.btnUpgrade).getVisibility() == View.VISIBLE
+                    && activity.findViewById(R.id.tvPrice).getVisibility() == View.VISIBLE);
+        } finally {
+            fixture(scenario, "usage-online");
+            auth.signOut();
+        }
+    }
+
     @Test public void plansAndProfileRecoverFromAnOfflineRequest() throws Exception {
         assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("localChat")));
         assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("airplaneProbe")));
@@ -718,21 +755,6 @@ public class LocalChatFlowTest {
                 return status != null && activity.getString(R.string.crux_plan_usage,
                         activity.getString(R.string.label_plan_free), 10, 10).contentEquals(status.getText());
             });
-            fixture(scenario, "usage-premium");
-            for (int i = 0; i < 2; i++) {
-                screen.onActivity(activity -> {
-                    assertTrue(activity.findViewById(R.id.tvUsage).performClick());
-                    assertEquals(View.GONE, activity.findViewById(R.id.btnUpgrade).getVisibility());
-                    assertEquals(View.GONE, activity.findViewById(R.id.tvPrice).getVisibility());
-                });
-                waitFor(screen, activity -> activity.getString(R.string.crux_plan_usage,
-                        activity.getString(R.string.label_plan_premium), 29, 30)
-                        .contentEquals(activity.<android.widget.TextView>findViewById(R.id.tvUsage).getText()));
-                screen.onActivity(activity -> {
-                    assertEquals(View.GONE, activity.findViewById(R.id.btnUpgrade).getVisibility());
-                    assertEquals(View.GONE, activity.findViewById(R.id.tvPrice).getVisibility());
-                });
-            }
         } finally {
             fixture(scenario, "usage-online");
             if (!wasAirplane) try (var shell = new android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation
