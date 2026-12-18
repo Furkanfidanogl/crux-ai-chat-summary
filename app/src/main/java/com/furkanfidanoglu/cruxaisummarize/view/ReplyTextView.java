@@ -42,6 +42,13 @@ public final class ReplyTextView extends AppCompatTextView {
                 rows + getCompoundPaddingTop() + getCompoundPaddingBottom()));
     }
 
+    private static boolean isSimpleLine(Layout layout, int line) {
+        for (int i = layout.getLineStart(line); i < layout.getLineEnd(line); i++) {
+            if (layout.isRtlCharAt(i)) return false;
+        }
+        return true;
+    }
+
     @Override protected void onDraw(Canvas canvas) {
         Layout layout = getLayout();
         if (layout == null || end >= length()) {
@@ -50,13 +57,31 @@ public final class ReplyTextView extends AppCompatTextView {
         }
         if (end <= 0) return;
         int line = lastLine(layout);
-        visible.reset();
-        layout.getSelectionPath(layout.getLineStart(line), end, visible);
-        visible.offset(getCompoundPaddingLeft(), getExtendedPaddingTop());
-        visible.addRect(0, 0, getWidth(), getExtendedPaddingTop() + layout.getLineTop(line), Path.Direction.CW);
+        int top = getExtendedPaddingTop() + layout.getLineTop(line);
         int save = canvas.save();
-        canvas.clipPath(visible);
-        super.onDraw(canvas);
+        // Rectangular clips avoid a new full-bubble stencil mask at each word.
+        // A mixed-direction line can have disjoint visual runs, so keep its exact selection.
+        if (end == layout.getLineEnd(line)) {
+            super.onDraw(canvas);
+        } else if (layout.getParagraphDirection(line) == Layout.DIR_LEFT_TO_RIGHT && !layout.isRtlCharAt(end)
+                && isSimpleLine(layout, line)) {
+            int edge = getCompoundPaddingLeft() + (int) Math.ceil(layout.getPrimaryHorizontal(end));
+            if (top > 0) {
+                canvas.clipRect(0, 0, getWidth(), top);
+                super.onDraw(canvas);
+                canvas.restoreToCount(save);
+                save = canvas.save();
+            }
+            canvas.clipRect(0, top, edge, getHeight());
+            super.onDraw(canvas);
+        } else {
+            visible.reset();
+            layout.getSelectionPath(layout.getLineStart(line), end, visible);
+            visible.offset(getCompoundPaddingLeft(), getExtendedPaddingTop());
+            visible.addRect(0, 0, getWidth(), top, Path.Direction.CW);
+            canvas.clipPath(visible);
+            super.onDraw(canvas);
+        }
         canvas.restoreToCount(save);
     }
 }
