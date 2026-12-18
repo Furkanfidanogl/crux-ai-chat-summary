@@ -16,10 +16,10 @@
         tools:layout="@layout/fragment_login" >
         <action
             android:id="@+id/action_login_to_signUp"
-            app:destination="@id/signUp"
-            app:enterAnim="@anim/slide_in_right"
-            app:exitAnim="@anim/slide_out_left"
-            app:popEnterAnim="@anim/slide_in_left"
-            app:popExitAnim="@anim/slide_out_right" />
+            app:enterAnim="@anim/crux_enter_right"
+            app:exitAnim="@anim/crux_leave_left"
+            app:popEnterAnim="@anim/crux_enter_left"
+            app:popExitAnim="@anim/crux_leave_right"
+            app:destination="@id/signUp" />
     </fragment>
 </navigation>

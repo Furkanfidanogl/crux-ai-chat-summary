@@ -1,5 +1,26 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <style name="Base.Theme.CruxAISummarize" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/crux_canvas</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="fontFamily">sans-serif</item>
+        <item name="colorPrimary">@color/crux_accent</item>
+        <item name="colorAccent">@color/crux_accent</item>
+        <item name="colorSurface">@color/crux_surface</item>
+        <item name="colorOnSurface">@color/crux_text</item>
+        <item name="colorOnSurfaceVariant">@color/crux_text_muted</item>
+        <item name="colorOutline">@color/crux_outline</item>
+        <item name="android:textColorHighlight">@color/crux_selection</item>
+        <item name="colorSecondaryContainer">@color/crux_accent_soft</item>
+        <item name="colorOnSecondaryContainer">@color/crux_text</item>
+        <item name="colorErrorContainer">@color/crux_danger_soft</item>
+        <item name="colorOnErrorContainer">@color/crux_danger</item>
+        <item name="colorError">@color/crux_danger</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Crux.Dialog</item>
     </style>
     <style name="Theme.CruxAISummarize" parent="Base.Theme.CruxAISummarize" />
+    <style name="Theme.Crux.Launch" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/crux_canvas</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/crux_splash_mark</item>
+        <item name="postSplashScreenTheme">@style/Theme.CruxAISummarize</item>
+    </style>
 </resources>

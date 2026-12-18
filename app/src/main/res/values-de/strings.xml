@@ -1,7 +1,7 @@
 <resources>
     <string name="toast_maintenance">Kurze Wartung für ein perfektes Erlebnis. ✨</string>
 
-    <string name="nav_chat">Fokus</string>
+    <string name="nav_chat">Chat</string>
     <string name="nav_history">Verlauf</string>
     <string name="nav_profile">Profil</string>
     <string name="title_history">Chatverlauf</string>
@@ -18,9 +18,9 @@
     <string name="bottom_profile">Profil</string>
 
     <string name="auth_title_signup">Konto erstellen</string>
-    <string name="auth_subtitle_signup">Registrieren Sie sich, um mit CruxAI zu starten</string>
-    <string name="auth_title_login">Hier anmelden</string>
-    <string name="auth_subtitle_login">Willkommen zurück, wir haben Sie vermisst!</string>
+    <string name="auth_subtitle_signup">Speichere deine Zusammenfassungen.</string>
+    <string name="auth_title_login">Anmelden</string>
+    <string name="auth_subtitle_login">Öffne deine gespeicherten Chats.</string>
     <string name="hint_email">E-Mail-Adresse</string>
     <string name="hint_password">Passwort</string>
     <string name="hint_confirm_password">Passwort bestätigen</string>
@@ -72,9 +72,9 @@
     <string name="error_media">Beim Verarbeiten der Datei ist ein Fehler aufgetreten.</string>
     <string name="error_initializing">System wird vorbereitet, bitte warten... 🤖</string>
 
-    <string name="msg_prompt_capabilities">Hallo! Erzähl mir kurz, welche Fähigkeiten du hast.</string>
-    <string name="msg_prompt_audio">Können Sie Audioaufnahmen analysieren und zusammenfassen?</string>
-    <string name="msg_prompt_website">Wie lesen und fassen Sie Webseiten zusammen?</string>
+    <string name="msg_prompt_capabilities">Was kannst du für mich zusammenfassen? Nenne drei Beispiele.</string>
+    <string name="msg_prompt_audio">Wie mache ich aus einer Aufnahme eine Zusammenfassung und Aufgabenliste?</string>
+    <string name="msg_prompt_website">Wie finde ich die wichtigsten Aussagen eines Artikels?</string>
     <string name="msg_docx_prompt">Ich sende Ihnen den Inhalt eines Word-Dokuments (.docx). Bitte fassen Sie es zusammen oder beantworten Sie Fragen dazu.\n\nDOKUMENTENINHALT:\n</string>
     <string name="msg_data_prompt">Ich sende Ihnen einen Datensatz (CSV/Excel-Inhalt). Bitte analysieren Sie ihn.\n\nDATENSATZ START:\n</string>
     <string name="msg_web_prompt">Hier ist der Inhalt eines Webartikels/einer Seite. Fassen Sie ihn umfassend zusammen.\n\nURL: </string>

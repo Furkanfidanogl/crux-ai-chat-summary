@@ -1,7 +1,7 @@
 <resources>
     <string name="toast_maintenance">Kusursuz bir deneyim için kısa bir bakımdayız. ✨</string>
 
-    <string name="nav_chat">Özet</string>
+    <string name="nav_chat">Sohbet</string>
     <string name="nav_history">Geçmiş</string>
     <string name="nav_profile">Profil</string>
     <string name="title_history">Sohbet Geçmişi</string>
@@ -17,10 +17,10 @@
     <string name="bottom_history">Geçmiş</string>
     <string name="bottom_profile">Profil</string>
 
-    <string name="auth_title_signup">Hesap Oluştur</string>
-    <string name="auth_subtitle_signup">CruxAI ile başlamak için kaydolun</string>
-    <string name="auth_title_login">Giriş Yap</string>
-    <string name="auth_subtitle_login">Tekrar hoş geldin, özlendin!</string>
+    <string name="auth_title_signup">Hesap oluştur</string>
+    <string name="auth_subtitle_signup">Özetlerini kaydet ve yeniden aç.</string>
+    <string name="auth_title_login">Giriş yap</string>
+    <string name="auth_subtitle_login">Kayıtlı sohbetlerine eriş.</string>
     <string name="hint_email">E-posta Adresi</string>
     <string name="hint_password">Şifre</string>
     <string name="hint_confirm_password">Şifreyi Onayla</string>
@@ -71,9 +71,9 @@
     <string name="error_recitation">⚠️ Telif hakları nedeniyle bu içeriği paylaşamıyorum.</string>
     <string name="error_media">Dosya işlenirken bir sorun oluştu.</string>
     <string name="error_initializing">Sistem hazırlanıyor, lütfen bekleyin... 🤖</string>
-    <string name="msg_prompt_capabilities">Merhaba! Bana kısaca yeteneklerinden bahset.</string>
-    <string name="msg_prompt_audio">Ses kayıtlarını analiz edip özetleyebilir misin?</string>
-    <string name="msg_prompt_website">Web sitelerini nasıl okuyup özetliyorsun?</string>
+    <string name="msg_prompt_capabilities">Benim için neleri özetleyebilirsin? Üç örnek ver.</string>
+    <string name="msg_prompt_audio">Bir ses kaydından özet ve yapılacaklar listesini nasıl çıkarabilirim?</string>
+    <string name="msg_prompt_website">Bir makalenin ana fikirlerini nasıl çıkarabilirim?</string>
     <string name="msg_docx_prompt">Sana bir Word (.docx) belgesinin içeriğini gönderiyorum. Lütfen özetle veya sorularımı yanıtla.\n\nBELGE İÇERİĞİ:\n</string>
     <string name="msg_data_prompt">Sana bir veri seti (CSV/Excel içeriği) gönderiyorum. Lütfen analiz et.\n\nVERİ SETİ BAŞLANGICI:\n</string>
     <string name="msg_web_prompt">İşte bir web makalesinin/sitesinin içeriği. Kapsamlı bir şekilde özetle.\n\nURL: </string>
@@ -172,10 +172,10 @@
     <string name="error_reauth_needed">Hata: Sahipliği onaylamak için lütfen Çıkış Yapın ve tekrar Girin!</string>
     <string name="action_allow">İzin Ver</string>
 
-    <string name="dialog_delete_chat_title">Sohbeti Sil</string>
-    <string name="dialog_delete_chat_msg">Bu sohbeti kalıcı olarak silmek istiyor musunuz?</string>
-    <string name="dialog_delete_all_title">Tüm Geçmişi Sil</string>
-    <string name="dialog_delete_all_msg">TÜM sohbet geçmişini silmek istediğinize emin misiniz? Bu işlem geri alınamaz.</string>
+    <string name="dialog_delete_chat_title">Sohbet silinsin mi?</string>
+    <string name="dialog_delete_chat_msg">Bu sohbeti sildikten sonra geri getiremezsin.</string>
+    <string name="dialog_delete_all_title">Tüm geçmiş silinsin mi?</string>
+    <string name="dialog_delete_all_msg">Tüm sohbetlerin ve onlara eklediğin dosyalar silinecek. Bu işlemi geri alamazsın.</string>
     <string name="dialog_delete_account_msg">Emin misiniz? Bu işlem geri alınamaz ve tüm verileriniz kaybolur.</string>
     <string name="action_delete">Sil</string>
     <string name="action_delete_all">Tümünü Sil</string>
@@ -192,7 +192,7 @@
     <string name="msg_redirect_payment">Ödeme sayfasına yönlendiriliyorsunuz...</string>
     <string name="error_payment_failed">Ödeme başarısız oldu. Lütfen daha sonra tekrar deneyin.</string>
     <string name="msg_logged_out">Çıkış yapıldı</string>
-    <string name="_2026_crux_ai_all_rights_reserved">© 2026 Crux AI. Tüm hakları saklıdır.</string>
+    <string name="_2026_crux_ai_all_rights_reserved">© 2026 Crux AI. Tüm Hakları Saklıdır.</string>
     <string name="version_1_0_0">Sürüm 1.2.2</string>
     <string name="analyze_link">Bağlantıyı Analiz Et 🔗</string>
     <string name="paste_a_web_site_link_to_summarize">Özetlemek için bir web sitesi bağlantısı yapıştırın.</string>

@@ -1,0 +1,4 @@
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <stroke android:color="@color/crux_control_outline" android:width="1.6dp" />
+    <corners android:radius="6dp" />
+</shape>

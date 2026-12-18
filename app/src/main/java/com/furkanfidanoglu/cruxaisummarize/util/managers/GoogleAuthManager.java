@@ -17,6 +17,7 @@ import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.exceptions.ClearCredentialException;
 import androidx.credentials.exceptions.GetCredentialException;
+import androidx.credentials.exceptions.GetCredentialCancellationException;
 
 import com.furkanfidanoglu.cruxaisummarize.R;
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
@@ -51,6 +52,7 @@ public final class GoogleAuthManager {
                 new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
                     @Override
                     public void onResult(GetCredentialResponse result) {
+                        if (cancellationSignal.isCanceled() || activity.isFinishing() || activity.isDestroyed()) return;
                         Credential credential = result.getCredential();
                         if (!(credential instanceof CustomCredential)
                                 || !TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(credential.getType())) {
@@ -70,7 +72,8 @@ public final class GoogleAuthManager {
 
                     @Override
                     public void onError(@NonNull GetCredentialException error) {
-                        if ("GetCredentialCancellationException".equals(error.getClass().getSimpleName())) {
+                        if (cancellationSignal.isCanceled() || activity.isFinishing() || activity.isDestroyed()) return;
+                        if (error instanceof GetCredentialCancellationException) {
                             callback.onCancelled();
                         } else {
                             callback.onError(error);

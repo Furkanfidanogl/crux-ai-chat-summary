@@ -1,7 +1,7 @@
 <resources>
     <string name="toast_maintenance">Brief maintenance for a flawless experience. ✨</string>
 
-    <string name="nav_chat">Focus</string>
+    <string name="nav_chat">Chat</string>
     <string name="nav_history">History</string>
     <string name="nav_profile">Profile</string>
     <string name="title_history">Chat History</string>
@@ -17,10 +17,10 @@
     <string name="bottom_history">History</string>
     <string name="bottom_profile">Profile</string>
 
-    <string name="auth_title_signup">Create Account</string>
-    <string name="auth_subtitle_signup">Sign up to get started with CruxAI</string>
-    <string name="auth_title_login">Login Here</string>
-    <string name="auth_subtitle_login">Welcome back you\'ve been missed!</string>
+    <string name="auth_title_signup">Create an account</string>
+    <string name="auth_subtitle_signup">Save and revisit your summaries.</string>
+    <string name="auth_title_login">Sign in</string>
+    <string name="auth_subtitle_login">Access your saved conversations.</string>
     <string name="hint_email">Email Address</string>
     <string name="hint_password">Password</string>
     <string name="hint_confirm_password">Confirm Password</string>
@@ -71,9 +71,9 @@
     <string name="error_recitation">⚠️ I cannot share this content due to copyright restrictions.</string>
     <string name="error_media">An error occurred while processing the file.</string>
     <string name="error_initializing">System warming up, please wait... 🤖</string>
-    <string name="msg_prompt_capabilities">Hello! Tell me briefly what capabilities you have.</string>
-    <string name="msg_prompt_audio">Can you analyze and summarize audio recordings?</string>
-    <string name="msg_prompt_website">How do you read and summarize websites?</string>
+    <string name="msg_prompt_capabilities">What can you summarize for me? Give me three examples.</string>
+    <string name="msg_prompt_audio">How can I turn a recording into a summary and action items?</string>
+    <string name="msg_prompt_website">How can I pull the main takeaways from an article?</string>
     <string name="msg_docx_prompt">I am sending you the content of a Word (.docx) document. Please summarize it or answer questions about it.\n\nDOCUMENT CONTENT:\n</string>
     <string name="msg_data_prompt">I am sending you a dataset (CSV/Excel content). Please analyze it.\n\nDATASET START:\n</string>
     <string name="msg_web_prompt">Here is the content of a web article/site. Summarize it comprehensively.\n\nURL: </string>
@@ -175,10 +175,10 @@
     <string name="error_reauth_needed">Error: Please Log Out and Log In again to confirm ownership!</string>
     <string name="action_allow">Allow</string>
 
-    <string name="dialog_delete_chat_title">Delete Chat</string>
-    <string name="dialog_delete_chat_msg">Delete this chat permanently?</string>
-    <string name="dialog_delete_all_title">Delete All History</string>
-    <string name="dialog_delete_all_msg">Are you sure you want to delete ALL chat history? This cannot be undone.</string>
+    <string name="dialog_delete_chat_title">Delete this chat?</string>
+    <string name="dialog_delete_chat_msg">You won’t be able to recover this conversation.</string>
+    <string name="dialog_delete_all_title">Delete all chats?</string>
+    <string name="dialog_delete_all_msg">This removes every chat and its attachments. You can’t undo this.</string>
     <string name="dialog_delete_account_msg">Are you sure? This action cannot be undone and all your data will be lost.</string>
     <string name="action_delete">Delete</string>
     <string name="action_delete_all">Delete All</string>

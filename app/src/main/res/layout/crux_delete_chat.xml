@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:background="@drawable/crux_delete_surface" android:clipToOutline="true"
+    android:overScrollMode="ifContentScrolls">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingHorizontal="24dp"
+        android:paddingTop="24dp" android:paddingBottom="20dp">
+        <ImageView android:id="@+id/deleteArt" android:layout_width="76dp"
+            android:layout_height="58dp" android:layout_gravity="center_horizontal"
+            android:importantForAccessibility="no" android:src="@drawable/crux_delete_single"/>
+        <TextView android:id="@+id/deleteTitle" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="14dp"
+            android:gravity="center" android:textColor="@color/crux_text"
+            android:textSize="23sp" android:textStyle="bold" android:letterSpacing="-0.025"/>
+        <TextView android:id="@+id/deleteMessage" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="12dp"
+            android:gravity="center" android:textColor="@color/crux_text_muted"
+            android:textSize="15sp" android:lineSpacingExtra="3dp"/>
+        <LinearLayout android:id="@+id/deleteActions" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="22dp"
+            android:orientation="horizontal" android:baselineAligned="false">
+            <com.google.android.material.button.MaterialButton android:id="@android:id/button2"
+                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginEnd="5dp" android:minHeight="54dp" android:text="@string/action_cancel"
+                android:paddingHorizontal="6dp" android:insetTop="0dp" android:insetBottom="0dp"
+                android:textColor="@color/crux_text" android:textSize="15sp" android:textAllCaps="false"
+                android:elevation="0dp" android:stateListAnimator="@null" app:cornerRadius="17dp"
+                app:backgroundTint="@color/crux_surface_muted" app:rippleColor="@color/crux_outline"/>
+            <com.google.android.material.button.MaterialButton android:id="@android:id/button1"
+                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginStart="5dp" android:minHeight="54dp"
+                android:paddingHorizontal="6dp" android:insetTop="0dp" android:insetBottom="0dp"
+                android:textColor="@color/crux_danger_soft" android:textSize="15sp" android:textAllCaps="false"
+                android:elevation="0dp" android:stateListAnimator="@null" app:cornerRadius="17dp"
+                app:backgroundTint="@color/crux_danger"/>
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

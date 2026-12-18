@@ -12,12 +12,16 @@
     <uses-permission android:name="com.android.vending.BILLING" />
 
     <queries>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
         <package android:name="com.google.android.gms" />
     </queries>
 
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <application
         android:name=".MyApp"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
@@ -26,6 +30,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.CruxAISummarize"
         android:usesCleartextTraffic="false">
+
+        <!-- Honor portrait requests on large screens when targeting Android 16. -->
+        <property
+            android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
+            android:value="true" />
 
         <!-- Makes the privacy-preserving Android Photo Picker available on supported older devices. -->
         <service
@@ -43,9 +52,9 @@
 
         <activity
             android:name=".view.SplashActivity"
+            android:theme="@style/Theme.Crux.Launch"
             android:exported="true"
-            android:screenOrientation="portrait"
-            android:theme="@style/Theme.AppCompat.Light.NoActionBar" >
+            android:screenOrientation="portrait">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -62,6 +71,18 @@
             android:name=".view.MainActivity"
             android:exported="false"
             android:screenOrientation="portrait" />
+
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+        <meta-data android:name="firebase_crashlytics_collection_enabled" android:value="false" />
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
     </application>
 

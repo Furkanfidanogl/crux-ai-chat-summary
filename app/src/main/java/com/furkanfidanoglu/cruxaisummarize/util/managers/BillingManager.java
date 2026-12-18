@@ -2,11 +2,9 @@ package com.furkanfidanoglu.cruxaisummarize.util.managers;
 
 import android.app.Activity;
 import android.content.Context;
-import android.util.Log;
+import android.os.Handler;
+import android.os.Looper;
 
-import androidx.annotation.NonNull;
-
-import com.android.billingclient.api.AcknowledgePurchaseParams;
 import com.android.billingclient.api.BillingClient;
 import com.android.billingclient.api.BillingClientStateListener;
 import com.android.billingclient.api.BillingFlowParams;
@@ -17,256 +15,250 @@ import com.android.billingclient.api.Purchase;
 import com.android.billingclient.api.PurchasesUpdatedListener;
 import com.android.billingclient.api.QueryProductDetailsParams;
 import com.android.billingclient.api.QueryPurchasesParams;
-import com.google.common.collect.ImmutableList;
-import com.google.firebase.Timestamp;
 import com.google.firebase.auth.FirebaseAuth;
-import com.google.firebase.firestore.FirebaseFirestore;
-import com.google.firebase.firestore.SetOptions;
+import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.functions.FirebaseFunctions;
 
-import java.util.Calendar;
-import java.util.Date;
-import java.util.HashMap;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
-public class BillingManager implements PurchasesUpdatedListener {
+public final class BillingManager implements PurchasesUpdatedListener {
+    public static final String PRODUCT_ID_MONTHLY = "premium_monthly";
 
     private static BillingManager instance;
-    private BillingClient billingClient;
+    private final BillingClient billingClient;
+    private final Handler main = new Handler(Looper.getMainLooper());
     private BillingCallback callback;
-    private boolean isConnected = false;
-
-    public static final String PRODUCT_ID_MONTHLY = "premium_monthly";
+    private ProductDetails product;
+    private ProductDetails.SubscriptionOfferDetails offer;
+    private boolean connecting;
+    private boolean restorePending;
+    private boolean interactiveRestore;
+    private FirebaseUser purchaseOwner;
 
     public interface BillingCallback {
         void onPriceLoaded(String priceText);
         void onPurchaseSuccess();
-        void onError(String error);
+        void onError(String reason);
     }
 
     private BillingManager(Context context) {
-        PendingPurchasesParams pendingPurchasesParams = PendingPurchasesParams.newBuilder()
-                .enableOneTimeProducts()
-                .build();
-
         billingClient = BillingClient.newBuilder(context)
                 .setListener(this)
-                .enablePendingPurchases(pendingPurchasesParams)
+                .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
                 .build();
-        startConnection();
     }
 
     public static synchronized BillingManager getInstance(Context context) {
-        if (instance == null) {
-            instance = new BillingManager(context.getApplicationContext());
-        }
+        if (instance == null) instance = new BillingManager(context.getApplicationContext());
         return instance;
     }
 
-    public void setCallback(BillingCallback callback) {
-        this.callback = callback;
-        if (isConnected) {
-            queryProducts();
-        } else {
-            startConnection();
-        }
+    public void setCallback(BillingCallback listener) {
+        callback = listener;
+        connect();
     }
 
-    private void startConnection() {
+    public void clearCallback(BillingCallback listener) {
+        if (callback == listener) callback = null;
+    }
+
+    private void connect() {
+        if ("demo-crux-p02".equals(com.google.firebase.FirebaseApp.getInstance().getOptions().getProjectId())) {
+            report("PLAY_UNAVAILABLE");
+            return;
+        }
+        if (billingClient.isReady()) {
+            onReady();
+            return;
+        }
+        if (connecting) return;
+        connecting = true;
         billingClient.startConnection(new BillingClientStateListener() {
             @Override
-            public void onBillingSetupFinished(@NonNull BillingResult billingResult) {
-                if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK) {
-                    isConnected = true;
-                    if (callback != null) {
-                        queryProducts();
+            public void onBillingSetupFinished(BillingResult result) {
+                main.post(() -> {
+                    connecting = false;
+                    if (result.getResponseCode() == BillingClient.BillingResponseCode.OK) {
+                        onReady();
+                    } else {
+                        restorePending = false;
+                        interactiveRestore = false;
+                        report("PLAY_UNAVAILABLE");
                     }
-                }
+                });
             }
 
             @Override
             public void onBillingServiceDisconnected() {
-                isConnected = false;
+                main.post(() -> {
+                    connecting = false;
+                    product = null;
+                    offer = null;
+                    report("PLAY_UNAVAILABLE");
+                });
             }
         });
     }
 
-    private void queryProducts() {
-        QueryProductDetailsParams queryProductDetailsParams =
-                QueryProductDetailsParams.newBuilder()
-                        .setProductList(
-                                ImmutableList.of(
-                                        QueryProductDetailsParams.Product.newBuilder()
-                                                .setProductId(PRODUCT_ID_MONTHLY)
-                                                .setProductType(BillingClient.ProductType.SUBS)
-                                                .build()))
-                        .build();
+    private void onReady() {
+        if (callback != null) loadOffer();
+        if (restorePending) {
+            boolean notify = interactiveRestore;
+            restorePending = false;
+            interactiveRestore = false;
+            loadPurchases(notify);
+        }
+    }
 
-        billingClient.queryProductDetailsAsync(
-                queryProductDetailsParams,
-                (billingResult, productDetailsResult) -> {
-                    // 🔴 Billing v8+: Liste, kapsayıcı nesneden alınıyor
-                    List<ProductDetails> productDetailsList = productDetailsResult.getProductDetailsList();
-
-                    if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK &&
-                            productDetailsList != null && !productDetailsList.isEmpty()) {
-
-                        ProductDetails product = productDetailsList.get(0);
-                        if (product.getSubscriptionOfferDetails() != null && !product.getSubscriptionOfferDetails().isEmpty()) {
-                            String price = product.getSubscriptionOfferDetails()
-                                    .get(0).getPricingPhases().getPricingPhaseList()
-                                    .get(0).getFormattedPrice();
-
-                            if (callback != null) {
-                                callback.onPriceLoaded(price);
-                            }
-                        }
+    private void loadOffer() {
+        BillingCallback listener = callback;
+        QueryProductDetailsParams.Product item = QueryProductDetailsParams.Product.newBuilder()
+                .setProductId(PRODUCT_ID_MONTHLY).setProductType(BillingClient.ProductType.SUBS).build();
+        billingClient.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder()
+                .setProductList(Collections.singletonList(item)).build(), (result, details) -> main.post(() -> {
+            if (listener != callback) return;
+            product = null;
+            offer = null;
+            if (result.getResponseCode() == BillingClient.BillingResponseCode.OK) {
+                for (ProductDetails candidate : details.getProductDetailsList()) {
+                    if (!PRODUCT_ID_MONTHLY.equals(candidate.getProductId())
+                            || candidate.getSubscriptionOfferDetails() == null) continue;
+                    for (ProductDetails.SubscriptionOfferDetails option : candidate.getSubscriptionOfferDetails()) {
+                        List<ProductDetails.PricingPhase> phases = option.getPricingPhases().getPricingPhaseList();
+                        if (option.getOfferId() != null || option.getOfferToken().isEmpty() || phases.size() != 1) continue;
+                        ProductDetails.PricingPhase phase = phases.get(0);
+                        if (!"P1M".equals(phase.getBillingPeriod())
+                                || phase.getRecurrenceMode() != ProductDetails.RecurrenceMode.INFINITE_RECURRING) continue;
+                        product = candidate;
+                        offer = option;
+                        if (listener != null) listener.onPriceLoaded(phase.getFormattedPrice());
+                        return;
                     }
                 }
-        );
+            }
+            report("OFFER_UNAVAILABLE");
+        }));
     }
 
     public void launchPurchaseFlow(Activity activity) {
-        if (!isConnected) {
-            if (callback != null) callback.onError("Google Play Store connection failed.");
-            startConnection();
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        if (user == null || !billingClient.isReady() || product == null || offer == null) {
+            report("OFFER_UNAVAILABLE");
             return;
         }
+        BillingFlowParams.ProductDetailsParams params = BillingFlowParams.ProductDetailsParams.newBuilder()
+                .setProductDetails(product).setOfferToken(offer.getOfferToken()).build();
+        purchaseOwner = user;
+        BillingResult result = billingClient.launchBillingFlow(activity, BillingFlowParams.newBuilder()
+                .setProductDetailsParamsList(Collections.singletonList(params))
+                .setObfuscatedAccountId(accountId(user.getUid())).build());
+        if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) {
+            purchaseOwner = null;
+            report("UNAVAILABLE");
+        }
+    }
 
-        QueryProductDetailsParams params = QueryProductDetailsParams.newBuilder()
-                .setProductList(ImmutableList.of(QueryProductDetailsParams.Product.newBuilder()
-                        .setProductId(PRODUCT_ID_MONTHLY)
-                        .setProductType(BillingClient.ProductType.SUBS)
-                        .build()))
-                .build();
-
-        billingClient.queryProductDetailsAsync(params, (billingResult, productDetailsResult) -> {
-            // 🔴 Billing v8+: Liste, kapsayıcı nesneden alınıyor
-            List<ProductDetails> list = productDetailsResult.getProductDetailsList();
-
-            if (list != null && !list.isEmpty()) {
-                ProductDetails productDetails = list.get(0);
-                if (productDetails.getSubscriptionOfferDetails() != null && !productDetails.getSubscriptionOfferDetails().isEmpty()) {
-                    String offerToken = productDetails.getSubscriptionOfferDetails().get(0).getOfferToken();
-
-                    ImmutableList<BillingFlowParams.ProductDetailsParams> productDetailsParamsList =
-                            ImmutableList.of(
-                                    BillingFlowParams.ProductDetailsParams.newBuilder()
-                                            .setProductDetails(productDetails)
-                                            .setOfferToken(offerToken)
-                                            .build()
-                            );
-
-                    BillingFlowParams billingFlowParams = BillingFlowParams.newBuilder()
-                            .setProductDetailsParamsList(productDetailsParamsList)
-                            .build();
-
-                    billingClient.launchBillingFlow(activity, billingFlowParams);
-                } else {
-                    if (callback != null) callback.onError("Offer details not found.");
-                }
-            } else {
-                if (callback != null) callback.onError("Product not found.");
-            }
-        });
+    private static String accountId(String uid) {
+        try {
+            byte[] bytes = MessageDigest.getInstance("SHA-256").digest(uid.getBytes(StandardCharsets.UTF_8));
+            StringBuilder result = new StringBuilder(64);
+            for (byte value : bytes) result.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+            return result.toString();
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     @Override
-    public void onPurchasesUpdated(@NonNull BillingResult billingResult, List<Purchase> purchases) {
-        if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK && purchases != null) {
-            for (Purchase purchase : purchases) {
-                handlePurchase(purchase);
-            }
-        } else if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.USER_CANCELED) {
-            // İptal
+    public void onPurchasesUpdated(BillingResult result, List<Purchase> purchases) {
+        main.post(() -> handlePurchasesUpdated(result, purchases));
+    }
+
+    private void handlePurchasesUpdated(BillingResult result, List<Purchase> purchases) {
+        FirebaseUser owner = purchaseOwner;
+        purchaseOwner = null;
+        if (owner == null) {
+            if (result.getResponseCode() == BillingClient.BillingResponseCode.OK) checkSubscriptionStatus();
+            return;
+        }
+        if (owner != FirebaseAuth.getInstance().getCurrentUser()) return;
+        if (result.getResponseCode() == BillingClient.BillingResponseCode.OK && purchases != null) {
+            verifyPurchases(owner, purchases, true);
+        } else if (result.getResponseCode() == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) {
+            restorePurchases();
         } else {
-            if (callback != null) callback.onError(billingResult.getDebugMessage());
+            report(result.getResponseCode() == BillingClient.BillingResponseCode.USER_CANCELED
+                    ? "CANCELED" : "UNAVAILABLE");
         }
     }
 
-    private void handlePurchase(Purchase purchase) {
-        if (purchase.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
-            if (!purchase.isAcknowledged()) {
-                AcknowledgePurchaseParams acknowledgePurchaseParams =
-                        AcknowledgePurchaseParams.newBuilder()
-                                .setPurchaseToken(purchase.getPurchaseToken())
-                                .build();
-                billingClient.acknowledgePurchase(acknowledgePurchaseParams, billingResult -> {
-                    if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK) {
-                        activatePremium();
-                    }
-                });
-            } else {
-                activatePremium();
-            }
-        }
-    }
-
-    private void activatePremium() {
-        FirebaseFirestore db = FirebaseFirestore.getInstance();
-        FirebaseAuth auth = FirebaseAuth.getInstance();
-
-        if (auth.getCurrentUser() != null) {
-            Calendar calendar = Calendar.getInstance();
-            calendar.add(Calendar.DAY_OF_YEAR, 30);
-            Date expiryDate = calendar.getTime();
-
-            Map<String, Object> updates = new HashMap<>();
-            updates.put("plan_type", "premium");
-            updates.put("premium_expiry_date", new Timestamp(expiryDate));
-            updates.put("daily_credits", 0);
-
-            db.collection("users").document(auth.getCurrentUser().getUid())
-                    .set(updates, SetOptions.merge())
-                    .addOnSuccessListener(aVoid -> {
-                        if (callback != null) callback.onPurchaseSuccess();
-                    })
-                    .addOnFailureListener(e -> {
-                        if (callback != null) callback.onError("DB Error: " + e.getMessage());
-                    });
-        }
+    public void restorePurchases() {
+        restorePending = true;
+        interactiveRestore = true;
+        connect();
     }
 
     public void checkSubscriptionStatus() {
-        if (!isConnected) {
-            startConnection();
-            return;
-        }
-
-        billingClient.queryPurchasesAsync(
-                QueryPurchasesParams.newBuilder()
-                        .setProductType(BillingClient.ProductType.SUBS)
-                        .build(),
-                (billingResult, purchases) -> {
-                    if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK) {
-                        boolean isPremiumActive = false;
-                        if (purchases != null) {
-                            for (Purchase purchase : purchases) {
-                                if (purchase.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
-                                    isPremiumActive = true;
-                                    break;
-                                }
-                            }
-                        }
-                        if (!isPremiumActive) downgradeToFree();
-                    }
-                }
-        );
+        if (FirebaseAuth.getInstance().getCurrentUser() == null) return;
+        restorePending = true;
+        connect();
     }
 
-    private void downgradeToFree() {
-        FirebaseFirestore db = FirebaseFirestore.getInstance();
-        FirebaseAuth auth = FirebaseAuth.getInstance();
+    private void loadPurchases(boolean interactive) {
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        if (user == null) return;
+        billingClient.queryPurchasesAsync(QueryPurchasesParams.newBuilder()
+                .setProductType(BillingClient.ProductType.SUBS).build(), (result, purchases) -> main.post(() -> {
+            if (user != FirebaseAuth.getInstance().getCurrentUser()) return;
+            if (result.getResponseCode() == BillingClient.BillingResponseCode.OK) {
+                verifyPurchases(user, purchases, interactive);
+            } else if (interactive) {
+                report("UNAVAILABLE");
+            }
+        }));
+    }
 
-        if (auth.getCurrentUser() != null) {
-            Map<String, Object> updates = new HashMap<>();
-            updates.put("plan_type", "free");
-            updates.put("premium_expiry_date", null);
-
-            db.collection("users").document(auth.getCurrentUser().getUid())
-                    .set(updates, SetOptions.merge())
-                    .addOnSuccessListener(aVoid -> Log.d("Billing", "Downgraded"))
-                    .addOnFailureListener(e -> Log.e("Billing", "Downgrade failed", e));
+    private void verifyPurchases(FirebaseUser owner, List<Purchase> purchases, boolean interactive) {
+        for (Purchase purchase : purchases) {
+            if (!purchase.getProducts().contains(PRODUCT_ID_MONTHLY)) continue;
+            if (purchase.getPurchaseState() == Purchase.PurchaseState.PENDING) {
+                if (interactive) report("PENDING");
+                continue;
+            }
+            if (purchase.getPurchaseState() != Purchase.PurchaseState.PURCHASED) continue;
+            FirebaseFunctions.getInstance().getHttpsCallable("verifyCruxSubscription")
+                    .call(Collections.singletonMap("purchaseToken", purchase.getPurchaseToken()))
+                    .addOnSuccessListener(result -> {
+                        if (owner != FirebaseAuth.getInstance().getCurrentUser()) return;
+                        if (result.getData() instanceof Map) {
+                            Map<?, ?> data = (Map<?, ?>) result.getData();
+                            if (Boolean.TRUE.equals(data.get("pending"))) {
+                                if (interactive) report("PENDING");
+                            } else if ("premium".equals(data.get("state"))) {
+                                if (callback != null) callback.onPurchaseSuccess();
+                            } else if (interactive) report("NO_PURCHASE");
+                        }
+                    })
+                    .addOnFailureListener(error -> {
+                        if (owner != FirebaseAuth.getInstance().getCurrentUser()) return;
+                        if ("PLAY_ACCOUNT_LINK_REQUIRED".equals(error.getMessage())
+                                || "PLAY_ACCOUNT_MISMATCH".equals(error.getMessage())) {
+                            report("CHECK_ACCOUNT");
+                        } else if (interactive) report("VERIFY_FAILED");
+                    });
+            return;
         }
+        if (interactive && purchases.stream().noneMatch(p -> p.getProducts().contains(PRODUCT_ID_MONTHLY)
+                && p.getPurchaseState() == Purchase.PurchaseState.PENDING)) report("NO_PURCHASE");
+    }
+
+    private void report(String reason) {
+        if (callback != null) callback.onError(reason);
     }
 }

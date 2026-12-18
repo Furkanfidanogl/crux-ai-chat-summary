@@ -1,7 +1,7 @@
 <resources>
     <string name="toast_maintenance">Breve mantenimiento para una experiencia perfecta. ✨</string>
 
-    <string name="nav_chat">Enfoque</string>
+    <string name="nav_chat">Chat</string>
     <string name="nav_history">Historial</string>
     <string name="nav_profile">Perfil</string>
     <string name="title_history">Historial de Chat</string>
@@ -17,10 +17,10 @@
     <string name="bottom_history">Historial</string>
     <string name="bottom_profile">Perfil</string>
 
-    <string name="auth_title_signup">Crear Cuenta</string>
-    <string name="auth_subtitle_signup">Regístrese para comenzar con CruxAI</string>
-    <string name="auth_title_login">Iniciar Sesión</string>
-    <string name="auth_subtitle_login">¡Bienvenido de nuevo, le hemos echado de menos!</string>
+    <string name="auth_title_signup">Crear una cuenta</string>
+    <string name="auth_subtitle_signup">Guarda y consulta tus resúmenes.</string>
+    <string name="auth_title_login">Iniciar sesión</string>
+    <string name="auth_subtitle_login">Accede a tus chats guardados.</string>
     <string name="hint_email">Correo Electrónico</string>
     <string name="hint_password">Contraseña</string>
     <string name="hint_confirm_password">Confirmar Contraseña</string>
@@ -72,9 +72,9 @@
     <string name="error_media">Ocurrió un error al procesar el archivo.</string>
     <string name="error_initializing">Iniciando sistema, por favor espere... 🤖</string>
 
-    <string name="msg_prompt_capabilities">¡Hola! Cuéntame brevemente qué capacidades tienes.</string>
-    <string name="msg_prompt_audio">¿Puede analizar y resumir grabaciones de audio?</string>
-    <string name="msg_prompt_website">¿Cómo lee y resume sitios web?</string>
+    <string name="msg_prompt_capabilities">¿Qué puedes resumir para mí? Dame tres ejemplos.</string>
+    <string name="msg_prompt_audio">¿Cómo convierto una grabación en un resumen y una lista de tareas?</string>
+    <string name="msg_prompt_website">¿Cómo extraigo las ideas principales de un artículo?</string>
     <string name="msg_docx_prompt">Le envío el contenido de un documento Word (.docx). Por favor resúmalo o responda preguntas sobre él.\n\nCONTENIDO DEL DOCUMENTO:\n</string>
     <string name="msg_data_prompt">Le envío un conjunto de datos (CSV/Excel). Por favor analícelo.\n\nINICIO DEL DATASET:\n</string>
     <string name="msg_web_prompt">Aquí está el contenido de un artículo/sitio web. Resúmalo exhaustivamente.\n\nURL: </string>

@@ -1,0 +1,6 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape>
+        <gradient android:angle="45" android:startColor="#1C1731" android:centerColor="#322052" android:endColor="#543379" />
+    </shape></item>
+    <item android:gravity="end|top" android:width="164dp" android:height="126dp" android:drawable="@drawable/crux_engraving" />
+</layer-list>

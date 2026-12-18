@@ -1,145 +1,180 @@
 package com.furkanfidanoglu.cruxaisummarize.util.helpers;
 
-import android.os.Handler;
-import android.os.Looper;
-import android.util.Patterns;
+import com.furkanfidanoglu.cruxaisummarize.R;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
-import org.jsoup.select.Elements;
-
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.InetAddress;
-import java.net.URI;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.net.Proxy;
+import java.net.UnknownHostException;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.RejectedExecutionException;
+import okhttp3.*;
 
 public final class WebScraper {
-    private static final ExecutorService NETWORK_EXECUTOR = Executors.newFixedThreadPool(2);
-
     private WebScraper() {}
+    static final int LIMIT = 1_000_000;
+    private static final ThreadPoolExecutor WORKERS = new ThreadPoolExecutor(
+            2, 2, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(4));
+    private static final OkHttpClient CLIENT = new OkHttpClient.Builder()
+            .proxy(Proxy.NO_PROXY).dns(host -> checked(Dns.SYSTEM.lookup(host)))
+            .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+            .protocols(java.util.Collections.singletonList(Protocol.HTTP_1_1))
+            .cookieJar(CookieJar.NO_COOKIES).cache(null).build();
+
+    public enum Failure {
+        ADDRESS(R.string.error_invalid_website), SIZE(R.string.web_size),
+        TYPE(R.string.web_type), REDIRECT(R.string.web_redirect), EMPTY(R.string.web_empty),
+        NETWORK(R.string.crux_chat_link_failed), BUSY(R.string.system_busy);
+        public final int label;
+        Failure(int id) { label = id; }
+    }
+
+    static final class Problem extends IOException {
+        final Failure kind;
+        Problem(Failure kind) { this.kind = kind; }
+    }
+
+    public static final class Page {
+        public final String origin, text;
+        Page(String origin, String text) { this.origin = origin; this.text = text; }
+    }
 
     public interface ScrapeCallback {
-        void onSuccess(String cleanContent);
-        void onError(String error);
+        void onSuccess(Page page);
+        void onError(Failure error);
     }
 
-    public static void scrapeUrl(String rawUrl, ScrapeCallback callback) {
-        // UI Thread Handler'ı (Çökme Önleyici)
-        Handler mainHandler = new Handler(Looper.getMainLooper());
-
-        NETWORK_EXECUTOR.execute(() -> {
-            try {
-                // 🛡️ 1. GÜVENLİK DUVARI: URL ve Mail Kontrolü
-                if (rawUrl == null || rawUrl.trim().isEmpty()) {
-                    mainHandler.post(() -> callback.onError("Empty URL"));
-                    return;
-                }
-
-                String url = rawUrl.trim();
-
-                // Eğer "1." veya "abc@gmail.com" geldiyse burası yakalar ve reddeder.
-                // Sadece geçerli WEB URL'lerine izin veriyoruz.
-                if (!Patterns.WEB_URL.matcher(url).matches() && !url.startsWith("http")) {
-                    // Mail ise veya saçma sapan bir şeyse (örn: "1.") sessizce hata dön
-                    mainHandler.post(() -> callback.onError("Invalid Web URL"));
-                    return;
-                }
-
-                // Protokol eksikse ekle
-                if (!url.startsWith("http://") && !url.startsWith("https://")) {
-                    url = "https://" + url;
-                } else if (url.startsWith("http://")) {
-                    url = "https://" + url.substring("http://".length());
-                }
-
-                URI parsed = URI.create(url);
-                String host = parsed.getHost();
-                if (host == null || isPrivateHost(host)) {
-                    mainHandler.post(() -> callback.onError("Invalid Web URL"));
-                    return;
-                }
-
-                // 🌐 2. BAĞLANTI (Jsoup)
-                Document doc = Jsoup.connect(url)
-                        .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36")
-                        .timeout(10000)
-                        .maxBodySize(1_000_000)
-                        .followRedirects(true)
-                        .get();
-
-                // 🧹 3. TEMİZLİK
-                doc.select("nav, header, footer, script, style, noscript, aside, .sidebar, .menu, .ad, .advertisement, .popup, .comments, .related").remove();
-
-                String cleanText = "";
-
-                // İçerik Yakalama
-                Elements article = doc.select("article");
-                if (!article.isEmpty()) {
-                    cleanText = article.text();
-                } else {
-                    Elements main = doc.select("main, #content, .content, .entry-content, .post-body");
-                    if (!main.isEmpty()) {
-                        cleanText = main.text();
-                    } else {
-                        cleanText = doc.select("p").text();
-                    }
-                }
-
-                // Yedek Plan (Body)
-                if (cleanText.trim().length() < 200) {
-                    String bodyText = doc.body().text();
-                    if (bodyText.length() > cleanText.length()) cleanText = bodyText;
-                }
-
-                // SPA/React Desteği
-                if (cleanText.trim().length() < 100) {
-                    String title = doc.title();
-                    String description = "";
-                    Element metaDesc = doc.select("meta[name=description]").first();
-                    if (metaDesc != null) description = metaDesc.attr("content");
-                    if (description.isEmpty()) {
-                        Element ogDesc = doc.select("meta[property=og:description]").first();
-                        if (ogDesc != null) description = ogDesc.attr("content");
-                    }
-                    cleanText = "PAGE TITLE: " + title + "\n\nSUMMARY: " + description;
-                }
-
-                // Limit
-                if (cleanText.length() > 8000) {
-                    cleanText = cleanText.substring(0, 8000) + "... (Content Truncated)";
-                }
-
-                String finalResult = cleanText;
-
-                // ✅ 4. SONUCU GÜVENLE DÖNDÜR (Main Thread)
-                if (finalResult.trim().isEmpty()) {
-                    mainHandler.post(() -> callback.onError("No readable text found."));
-                } else {
-                    mainHandler.post(() -> callback.onSuccess(finalResult));
-                }
-
-            } catch (Exception e) {
-                // Hata durumunda da Main Thread
-                mainHandler.post(() -> callback.onError(e.getMessage()));
-            }
-        });
+    // Only the origin is displayed or persisted. Query values are used for the requested GET only.
+    public static String origin(HttpUrl url) {
+        return url.newBuilder().encodedPath("/").query(null).fragment(null).build().toString();
     }
 
-    private static boolean isPrivateHost(String host) {
-        if ("localhost".equalsIgnoreCase(host) || host.toLowerCase().endsWith(".local")) return true;
-        try {
-            for (InetAddress address : InetAddress.getAllByName(host)) {
-                if (address.isAnyLocalAddress()
-                        || address.isLoopbackAddress()
-                        || address.isLinkLocalAddress()
-                        || address.isSiteLocalAddress()
-                        || address.isMulticastAddress()) {
-                    return true;
-                }
-            }
-        } catch (Exception ignored) {
-            return true;
+    public static HttpUrl normalize(String input) {
+        if (input == null || input.length() > 4096) throw new IllegalArgumentException();
+        String value = input.trim();
+        if (value.isEmpty() || value.indexOf('\\') >= 0 || value.matches("(?s).*\\p{Cntrl}.*"))
+            throw new IllegalArgumentException();
+        HttpUrl url = HttpUrl.get(value.contains("://") ? value : "https://" + value);
+        if (!url.isHttps()) url = url.newBuilder().scheme("https").build();
+        return validate(url);
+    }
+
+    private static HttpUrl validate(HttpUrl url) {
+        if (url == null || !url.isHttps() || url.port() != 443 || url.toString().length() > 4096
+                || !url.username().isEmpty() || !url.password().isEmpty()) throw new IllegalArgumentException();
+        String host = url.host().toLowerCase(Locale.ROOT);
+        if (!host.contains(".") || host.endsWith(".") || host.endsWith(".local")
+                || host.endsWith(".localhost") || host.endsWith(".internal")) throw new IllegalArgumentException();
+        return url.newBuilder().fragment(null).build();
+    }
+
+    static List<InetAddress> checked(List<InetAddress> addresses) throws UnknownHostException {
+        if (addresses.isEmpty()) throw new UnknownHostException();
+        for (InetAddress ip : addresses) {
+            byte[] bytes = ip.getAddress();
+            int a = bytes[0] & 255, b = bytes[1] & 255, c = bytes[2] & 255;
+            boolean reserved = bytes.length == 4
+                    ? a == 0 || a >= 224 || (a == 100 && b >= 64 && b <= 127)
+                    || (a == 192 && (b == 0 || b == 88 && c == 99))
+                    || (a == 198 && (b == 18 || b == 19 || b == 51 && c == 100))
+                    || (a == 203 && b == 0 && c == 113)
+                    : (a & 224) != 32 || (a == 32 && (b == 2 || b == 1 && (c <= 1 || c == 13 && bytes[3] == (byte)184)));
+            if (reserved || ip.isLoopbackAddress() || ip.isLinkLocalAddress() || ip.isSiteLocalAddress()
+                    || ip.isAnyLocalAddress() || ip.isMulticastAddress()) throw new UnknownHostException();
         }
-        return false;
+        return addresses;
+    }
+
+    public static void scrapeUrl(String input, ScrapeCallback callback) {
+        try {
+            WORKERS.execute(() -> {
+                try {
+                    callback.onSuccess(read(normalize(input), CLIENT));
+                } catch (Problem e) { callback.onError(e.kind); }
+                catch (IllegalArgumentException e) { callback.onError(Failure.ADDRESS); }
+                catch (IOException | RuntimeException e) { callback.onError(Failure.NETWORK); }
+            });
+        } catch (RejectedExecutionException busy) { callback.onError(Failure.BUSY); }
+    }
+
+    static Page read(HttpUrl target, Call.Factory client) throws IOException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        Set<HttpUrl> seen = new HashSet<>();
+        for (int i = 0; i <= 5; i++) {
+            if (!seen.add(target)) throw new Problem(Failure.REDIRECT);
+            Call call = client.newCall(new Request.Builder().url(target)
+                    .header("Accept", "text/html, application/xhtml+xml, text/plain").build());
+            call.timeout().deadlineNanoTime(deadline);
+            try (Response response = call.execute()) {
+                if (response.isRedirect()) {
+                    String next = response.header("Location");
+                    if (next == null || next.length() > 4096) throw new Problem(Failure.REDIRECT);
+                    target = validate(target.resolve(next));
+                    continue;
+                }
+                ResponseBody body = response.body();
+                if (!response.isSuccessful() || body == null) throw new Problem(Failure.NETWORK);
+                MediaType type = body.contentType();
+                String mime = type == null ? "" : type.type() + "/" + type.subtype();
+                if (!mime.equals("text/html") && !mime.equals("application/xhtml+xml")
+                        && !mime.equals("text/plain")) throw new Problem(Failure.TYPE);
+                boolean partial = body.contentLength() > LIMIT || body.source().request(LIMIT + 1L);
+                String text;
+                if ("text/plain".equals(mime)) {
+                    if (partial) throw new Problem(Failure.SIZE);
+                    text = body.string().trim();
+                } else {
+                    // Never buffer a large HTML response in full. The head can still contain
+                    // useful metadata even when the rest is mostly scripts or dynamic data.
+                    try (InputStream in = partial
+                            ? new java.io.ByteArrayInputStream(body.source().readByteArray(LIMIT))
+                            : body.byteStream()) {
+                        text = extract(Jsoup.parse(in, type.charset() == null ? null : type.charset().name(), ""));
+                    }
+                }
+                if (text.isEmpty()) throw new Problem(Failure.EMPTY);
+                if (partial || text.length() > 8000) {
+                    String notice = "[Partial page excerpt]\n";
+                    int end = Math.min(text.length(), 8000 - notice.length() - 1);
+                    if (end > 0 && Character.isHighSurrogate(text.charAt(end - 1))) end--;
+                    text = notice + text.substring(0, end) + "…";
+                }
+                return new Page(origin(target), text);
+            }
+        }
+        throw new Problem(Failure.REDIRECT);
+    }
+
+    static String extract(Document doc) {
+        doc.select("nav,footer,script,style,noscript,aside,.sidebar,.menu,.ad,.comments,.related,form,[hidden]").remove();
+        Element best = null;
+        int longest = 0;
+        for (Element candidate : doc.select("article")) {
+            int length = candidate.text().length();
+            if (length > longest) { best = candidate; longest = length; }
+        }
+        if (best == null) best = doc.selectFirst("main,#content,.entry-content,.post-body,.content");
+        if (best == null) best = doc.body();
+        Element heading = best.selectFirst("h1");
+        String title = heading == null ? doc.title().trim() : heading.text();
+        String text = best.text();
+        if (text.length() < 800) {
+            Element description = doc.selectFirst("meta[name=description],meta[property=og:description]");
+            if (description != null) {
+                String summary = description.attr("content").trim();
+                if (!summary.isEmpty() && !text.contains(summary))
+                    text = text.isEmpty() ? summary : summary + "\n" + text;
+            }
+        }
+        return text.isEmpty() || text.startsWith(title) ? text : title + "\n\n" + text;
     }
 }

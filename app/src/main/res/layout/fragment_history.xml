@@ -2,120 +2,134 @@
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#FAFAFA"
-    tools:context=".fragment.History">
+>
 
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/headerLayout"
         android:layout_width="match_parent"
-        android:layout_height="60dp"
-        android:background="#FFFFFF"
-        android:elevation="4dp"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent">
+        android:layout_height="wrap_content"
+        android:minHeight="64dp"
+        app:layout_constraintTop_toTopOf="parent">
 
         <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            style="@style/CruxTitle"
+            android:layout_width="0dp"
+            android:layout_marginStart="64dp"
+            android:layout_marginEnd="8dp"
             android:text="@string/header_history"
-            android:textColor="#333333"
-            android:textSize="18sp"
-            android:textStyle="bold"
+            android:textSize="@dimen/crux_screen_heading_size"
             app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintEnd_toStartOf="@id/btnDeleteAll"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
 
-        <ImageView
+        <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/btnDeleteAll"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="@dimen/crux_tap"
+            android:layout_height="@dimen/crux_tap"
             android:layout_marginEnd="12dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:clickable="true"
-            android:focusable="true"
-            android:padding="8dp"
-            android:src="@android:drawable/ic_menu_delete"
+            android:contentDescription="@string/action_delete_all"
+            android:padding="13dp"
+            android:src="@drawable/crux_icon_trash"
+            android:visibility="gone"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent"
-            app:tint="#000000" />
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="#F0F0F0"
-            app:layout_constraintBottom_toBottomOf="parent"/>
+            app:tint="@color/crux_text_muted" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-    <com.google.android.material.tabs.TabLayout
-        android:id="@+id/tabLayoutHistory"
-        android:layout_width="match_parent"
+    <TextView
+        android:id="@+id/historyStatus"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:background="#FFFFFF"
-        android:elevation="2dp"
-        app:tabIndicatorColor="#6C63FF"
-        app:tabIndicatorHeight="3dp"
-        app:tabSelectedTextColor="#6C63FF"
-        app:tabTextColor="#9E9E9E"
-        app:tabMode="fixed"
-        app:tabRippleColor="#F3F0FF"
-        app:layout_constraintTop_toBottomOf="@id/headerLayout">
+        android:layout_marginHorizontal="24dp"
+        android:layout_marginTop="24dp"
+        android:accessibilityLiveRegion="polite"
+        android:textColor="@color/crux_text_muted"
+        android:textSize="@dimen/crux_label_size"
+        android:visibility="gone"
+        app:layout_constraintTop_toBottomOf="@id/headerLayout"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
 
-        <com.google.android.material.tabs.TabItem
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:icon="@android:drawable/ic_menu_sort_by_size"
-            android:text="@string/tab_recent_activity" />
-
-    </com.google.android.material.tabs.TabLayout>
+    <com.google.android.material.progressindicator.LinearProgressIndicator
+        android:id="@+id/historyProgress"
+        style="@style/CruxLoadingTrack"
+        android:layout_width="0dp"
+        android:layout_marginHorizontal="24dp"
+        android:layout_marginTop="8dp"
+        android:indeterminate="true"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintWidth_max="@dimen/crux_read_width"
+        app:layout_constraintTop_toBottomOf="@id/historyStatus" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvHistory"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="0dp"
-        android:paddingTop="12dp"
-        android:paddingBottom="20dp"
+        app:layout_constraintWidth_max="@dimen/crux_read_width"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
         android:clipToPadding="false"
-        app:layout_constraintTop_toBottomOf="@id/tabLayoutHistory"
-        app:layout_constraintBottom_toBottomOf="parent" />
-
-    <LinearLayout
-        android:id="@+id/layoutEmptyHistory"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:gravity="center"
+        android:paddingHorizontal="20dp"
+        android:paddingBottom="16dp"
         android:visibility="gone"
-        app:layout_constraintTop_toBottomOf="@id/tabLayoutHistory"
-        app:layout_constraintBottom_toBottomOf="parent">
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/historyProgress" />
 
-        <ImageView
-            android:layout_width="100dp"
-            android:layout_height="100dp"
-            android:src="@android:drawable/ic_menu_recent_history"
-            app:tint="#E0E0E0"/>
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/layoutEmptyHistory"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintWidth_max="@dimen/crux_read_width"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        android:fillViewport="true"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/historyProgress">
 
-        <TextView
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/history_empty_title"
-            android:textSize="18sp"
-            android:textStyle="bold"
-            android:textColor="#BDBDBD"
-            android:layout_marginTop="16dp"/>
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="24dp"
+            android:paddingBottom="24dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/history_empty_desc"
-            android:textSize="14sp"
-            android:textColor="#BDBDBD"
-            android:layout_marginTop="4dp"/>
-    </LinearLayout>
+            <ImageView
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:background="@drawable/crux_chip_lilac"
+                android:padding="13dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/crux_icon_history"
+                app:tint="@color/crux_accent" />
 
+            <TextView
+                android:id="@+id/emptyHistoryTitle"
+                style="@style/CruxTitle"
+                android:layout_marginTop="14dp"
+                android:gravity="center"
+                android:text="@string/history_empty_title"
+                android:textSize="@dimen/crux_empty_heading_size" />
+
+            <TextView
+                android:id="@+id/emptyHistoryDescription"
+                style="@style/CruxBody"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:text="@string/history_empty_desc" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/startFromHistory"
+                style="@style/CruxAction"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="@string/new_chat" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -20,10 +20,10 @@ public final class GalleryPermission {
     public GalleryPermission(Fragment fragment, ImageSelectionCallback callback) {
         this.callback = callback;
         galleryLauncher = fragment.registerForActivityResult(
-                new ActivityResultContracts.PickVisualMedia(),
+                new ActivityResultContracts.PickMultipleVisualMedia(3),
                 uri -> {
                     if (uri != null && this.callback != null) {
-                        this.callback.onImageSelected(uri);
+                        for (Uri photo : uri) this.callback.onImageSelected(photo);
                     }
                 });
     }

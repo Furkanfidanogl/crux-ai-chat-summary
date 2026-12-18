@@ -26,9 +26,26 @@
     public <methods>;
 }
 
+# Log4j API instantiates default message factories reflectively when POI initializes.
+-keep class org.apache.logging.log4j.message.**Factory { public <init>(); }
+-keep class org.apache.logging.log4j.simple.SimpleLoggerContextFactory { public <init>(); }
+
+# Commons Compress builds ZIP extra fields with getDeclaredConstructor().
+-keep class * implements org.apache.commons.compress.archivers.zip.ZipExtraField { public <init>(); }
+-keepclassmembers class * extends org.apache.poi.ooxml.POIXMLDocumentPart { public <init>(...); }
+
 # XMLBeans relies on generated schema classes and reflection. R8 can safely remove the
 # unused Apache POI desktop/AWT modules while retaining the DOCX/XLSX call graph.
 -keep class org.apache.xmlbeans.** { *; }
+-keep class * extends org.apache.xmlbeans.StringEnumAbstractBase { *; }
+# XMLBeans resolves these names from its compiled .xsb schema metadata.
+-keep class org.apache.poi.schemas.ooxml.system.** { *; }
+-keep interface org.openxmlformats.schemas.** { public static ** type; public static ** Factory; }
+-keep class org.openxmlformats.schemas.**.impl.** { public <init>(org.apache.xmlbeans.SchemaType); }
+-keep interface com.microsoft.schemas.** { public static ** type; public static ** Factory; }
+-keep class com.microsoft.schemas.**.impl.** { public <init>(org.apache.xmlbeans.SchemaType); }
+-keep class org.apache.poi.xssf.usermodel.XSSFWorkbookFactory { *; }
+-keep class org.apache.poi.hssf.usermodel.HSSFWorkbookFactory { *; }
 -dontwarn javax.xml.stream.**
 -dontwarn org.apache.xmlbeans.**
 

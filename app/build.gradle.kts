@@ -12,10 +12,10 @@ android {
         applicationId = "com.furkanfidanoglu.cruxaisummarize"
         minSdk = 26
         targetSdk = 36
-        versionCode = 118
-        versionName = "1.2.2"
+        versionCode = 121
+        versionName = "3.1.2"
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "com.furkanfidanoglu.cruxaisummarize.LocalRunner"
     }
 
     buildTypes {
@@ -71,6 +71,7 @@ dependencies {
 
     implementation("com.github.bumptech.glide:glide:4.16.0") //Resim yüklemek için
 
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jsoup:jsoup:1.17.2") //HTML okumak için
 
     implementation("org.apache.poi:poi-ooxml:5.2.3") // Excel okumak için

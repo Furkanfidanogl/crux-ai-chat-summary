@@ -9,9 +9,15 @@ public class MyApp extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        com.furkanfidanoglu.cruxaisummarize.util.helpers.Appearance.restore(this);
 
         FirebaseApp.initializeApp(this);
-
-        AppCheckProviderInstaller.install(FirebaseAppCheck.getInstance());
+        if (!"demo-crux-p02".equals(FirebaseApp.getInstance().getOptions().getProjectId())) {
+            com.google.firebase.firestore.FirebaseFirestore.getInstance().setFirestoreSettings(
+                    new com.google.firebase.firestore.FirebaseFirestoreSettings.Builder()
+                            .setLocalCacheSettings(com.google.firebase.firestore.MemoryCacheSettings.newBuilder().build())
+                            .build());
+            AppCheckProviderInstaller.install(FirebaseAppCheck.getInstance());
+        }
     }
 }

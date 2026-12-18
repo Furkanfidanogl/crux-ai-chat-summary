@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="crux_audio_play">Lire l’audio</string>
+    <string name="crux_audio_pause">Mettre en pause</string>
+    <string name="crux_audio_loading">Chargement de l’audio</string>
+    <string name="crux_audio_error">Impossible de lire l’audio</string>
+</resources>

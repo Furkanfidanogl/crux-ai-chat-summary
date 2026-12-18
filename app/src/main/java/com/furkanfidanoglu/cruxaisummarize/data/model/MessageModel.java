@@ -9,6 +9,10 @@ public class MessageModel {
     private String id;
     private String role;
     private String content;
+    private String contextText;
+    // Reader-only snapshot. Never include this in chat context, memory or conversation titles.
+    private String documentText;
+    private String modelVersion;
     private String type; // Değerler: "TEXT", "IMAGE", "AUDIO", "DOC" (YENİ)
     private Timestamp timestamp;
 
@@ -19,9 +23,15 @@ public class MessageModel {
 
     // Dosya İsmi
     private String fileName;
+    private long mediaSize;
+    private String mediaMime;
 
     @Exclude
     private byte[] image;
+
+    @Exclude private long revealedAt;
+    public void markFresh() { revealedAt = android.os.SystemClock.elapsedRealtime(); }
+    public long revealStart() { return revealedAt; }
 
     @Exclude
     private byte[] audio;
@@ -51,6 +61,31 @@ public class MessageModel {
 
     public String getContent() { return content; }
     public void setContent(String content) { this.content = content; }
+
+    public String getDocumentText() {
+        return "user".equals(role) && "DOC".equals(type) ? documentText : null;
+    }
+    public void setDocumentText(String text) {
+        documentText = text != null && text.length() <= 45_000 ? text : null;
+    }
+
+    public String getContextText() { return contextText; }
+    public void setContextText(String contextText) { this.contextText = contextText; }
+    public String getModelVersion() { return modelVersion; }
+    public void setModelVersion(String modelVersion) { this.modelVersion = modelVersion; }
+
+    public void normalizeLegacy(String documentId) {
+        id = documentId;
+        if ("assistant".equalsIgnoreCase(role) || "model".equalsIgnoreCase(role)) role = "model";
+        else role = "user";
+        if (type == null || type.trim().isEmpty()) {
+            if (imageUrl != null) type = "IMAGE";
+            else if (audioUrl != null) type = "AUDIO";
+            else if (docUrl != null) type = "DOC";
+            else type = "TEXT";
+        }
+        if (content == null) content = "";
+    }
 
     public String getType() { return type; }
     public void setType(String type) { this.type = type; }
@@ -88,4 +123,8 @@ public class MessageModel {
     // --- FILE NAME ---
     public String getFileName() { return fileName; }
     public void setFileName(String fileName) { this.fileName = fileName; }
+    public long getMediaSize() { return mediaSize; }
+    public void setMediaSize(long mediaSize) { this.mediaSize = mediaSize; }
+    public String getMediaMime() { return mediaMime; }
+    public void setMediaMime(String mediaMime) { this.mediaMime = mediaMime; }
 }

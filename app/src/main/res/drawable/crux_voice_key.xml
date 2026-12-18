@@ -1,0 +1,1 @@
+<inset android:inset="5dp" xmlns:android="http://schemas.android.com/apk/res/android"><ripple android:color="@color/crux_action_ripple"><item><shape><solid android:color="@color/crux_surface"/><corners android:radius="28dp"/><stroke android:color="@color/crux_outline" android:width="1dp"/></shape></item></ripple></inset>

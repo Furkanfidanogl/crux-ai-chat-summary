@@ -2,7 +2,6 @@ package com.furkanfidanoglu.cruxaisummarize.util.helpers;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.os.Build;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -19,29 +18,24 @@ public class BaseActivity extends AppCompatActivity {
     protected Context updateLocale(Context context) {
         SharedPreferences prefs = context.getSharedPreferences("Settings", Context.MODE_PRIVATE);
 
-        // Sistem dili
-        String systemLang = Locale.getDefault().getLanguage();
-        String defaultLang = "en";
-
-        if ("tr".equals(systemLang)) {
-            defaultLang = "tr";
-        }
-
-        // SharedPreferences'den seçilen dili al
-        String lang = prefs.getString("My_Lang", defaultLang);
-
-        Locale locale = new Locale(lang);
-        Locale.setDefault(locale);
-
-        android.content.res.Configuration config = context.getResources().getConfiguration();
+        Locale system = android.content.res.Resources.getSystem().getConfiguration().getLocales().get(0);
+        String fallback = supportedLanguage(system.getLanguage()) ? system.getLanguage() : "en";
+        String selected = prefs.getString("My_Lang", fallback);
+        Locale locale = Locale.forLanguageTag(supportedLanguage(selected) ? selected : fallback);
+        android.content.res.Configuration config =
+                new android.content.res.Configuration(context.getResources().getConfiguration());
         config.setLocale(locale);
-        config.setLayoutDirection(locale); // RTL diller için
+        return context.createConfigurationContext(config);
+    }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            return context.createConfigurationContext(config);
-        } else {
-            context.getResources().updateConfiguration(config, context.getResources().getDisplayMetrics());
-            return context;
-        }
+    public void changeAppLanguage(String language) {
+        if (!supportedLanguage(language)) return;
+        java.util.Locale current = getResources().getConfiguration().getLocales().get(0);
+        getSharedPreferences("Settings", Context.MODE_PRIVATE).edit().putString("My_Lang", language).apply();
+        if (!language.equals(current.getLanguage())) recreate();
+    }
+
+    private static boolean supportedLanguage(String language) {
+        return java.util.Arrays.asList("en", "tr", "de", "es", "fr", "ko").contains(language);
     }
 }

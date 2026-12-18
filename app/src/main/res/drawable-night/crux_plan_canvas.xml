@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape><solid android:color="@color/crux_canvas" /></shape>
+    </item>
+    <item>
+        <shape>
+            <gradient android:type="radial" android:centerX="0.01" android:centerY="0.15"
+                android:gradientRadius="115%p"
+                android:startColor="@color/crux_glow_cream" android:endColor="@color/crux_clear_cream" />
+        </shape>
+    </item>
+    <item>
+        <shape>
+            <gradient android:type="radial" android:centerX="0.98" android:centerY="0.38"
+                android:gradientRadius="96%p"
+                android:startColor="@color/crux_glow_lilac" android:endColor="@color/crux_clear_lilac" />
+        </shape>
+    </item>
+    <item>
+        <shape>
+            <gradient android:type="radial" android:centerX="0.08" android:centerY="0.95"
+                android:gradientRadius="107%p"
+                android:startColor="@color/crux_glow_mint" android:endColor="@color/crux_clear_mint" />
+        </shape>
+    </item>
+</layer-list>

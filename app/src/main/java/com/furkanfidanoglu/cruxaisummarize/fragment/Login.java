@@ -1,5 +1,7 @@
 package com.furkanfidanoglu.cruxaisummarize.fragment;
 
+import com.furkanfidanoglu.cruxaisummarize.util.helpers.CruxNotice;
+
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.CancellationSignal;
@@ -7,6 +9,8 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Toast;
+import android.view.inputmethod.EditorInfo;
+import com.furkanfidanoglu.cruxaisummarize.util.helpers.AuthForm;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -26,6 +30,7 @@ public class Login extends Fragment {
     private FragmentLoginBinding binding;
     private FirebaseAuth auth;
     private CancellationSignal googleSignInCancellation;
+    private boolean busy;
 
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container,
@@ -38,6 +43,9 @@ public class Login extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        busy = false;
+        AuthForm.exposeErrors(binding.emailInputLayout);
+        AuthForm.exposeErrors(binding.passwordInputLayout);
 
         auth = FirebaseAuth.getInstance();
 
@@ -45,6 +53,11 @@ public class Login extends Fragment {
 
         // Normal Giriş
         binding.btnLogin.setOnClickListener(v -> loginFunc());
+        binding.passwordInput.setOnEditorActionListener((field, action, event) -> {
+            if (action != EditorInfo.IME_ACTION_DONE) return false;
+            loginFunc();
+            return true;
+        });
 
         // Link: Kayıt Ol Ekranına Git
         binding.tvGoToSignUp.setOnClickListener(v -> {
@@ -52,84 +65,100 @@ public class Login extends Fragment {
         });
 
         // Link: Şifremi Unuttum
-        binding.tvForgotPassword.setOnClickListener(this::forgotPasswordFunc);
+        binding.tvForgotPassword.setOnClickListener(v -> forgotPasswordFunc());
     }
 
     private void signInWithGoogle() {
+        if (binding == null || busy) return;
+        final FragmentLoginBinding screen = binding;
         setLoadingState(true);
         if (googleSignInCancellation != null) googleSignInCancellation.cancel();
         googleSignInCancellation = GoogleAuthManager.signIn(requireActivity(),
                 new GoogleAuthManager.SignInCallback() {
                     @Override
                     public void onIdToken(@NonNull String idToken) {
+                        if (binding != screen) return;
                         googleSignInCancellation = null;
                         firebaseAuthWithGoogle(idToken);
                     }
 
                     @Override
                     public void onCancelled() {
+                        if (binding != screen) return;
                         googleSignInCancellation = null;
                         if (binding != null) setLoadingState(false);
                     }
 
                     @Override
                     public void onError(@NonNull Exception error) {
+                        if (binding != screen) return;
                         googleSignInCancellation = null;
                         if (binding != null) {
                             setLoadingState(false);
-                            Toast.makeText(requireContext(), R.string.google_error, Toast.LENGTH_LONG).show();
+                            CruxNotice.makeText(requireContext(), AuthForm.errorLabel(error, R.string.google_error), Toast.LENGTH_LONG).show();
                         }
                     }
                 });
     }
 
-    // --- FIREBASE İLE GİRİŞ KONTROLÜ (İşte istediğin mantık burada) ---
     private void firebaseAuthWithGoogle(String idToken) {
+        final FragmentLoginBinding screen = binding;
         AuthCredential credential = GoogleAuthProvider.getCredential(idToken, null);
 
         auth.signInWithCredential(credential)
                 .addOnSuccessListener(authResult -> {
 
-                    // YENİ KULLANICI MI KONTROLÜ
-                    boolean isNewUser = authResult.getAdditionalUserInfo() != null
+                                        boolean isNewUser = authResult.getAdditionalUserInfo() != null
                             && authResult.getAdditionalUserInfo().isNewUser();
 
                     if (isNewUser) {
-                        // ADIM 1: Yeni kullanıcı Login sayfasında Google ile giriş yaptı, ama kayıt olmamış.
-                        // ADIM 2: Hesabı silmek yerine, SignUp'a yönlendir.
-                        if (auth.getCurrentUser() == null) {
-                            handleNewGoogleUser();
+                        // A first-time user must accept the registration terms first.
+                        if (auth.getCurrentUser() == null || auth.getCurrentUser() != authResult.getUser()) {
+                            setLoadingState(false);
                         } else {
-                            auth.getCurrentUser().delete().addOnCompleteListener(task -> handleNewGoogleUser());
+                            authResult.getUser().delete().addOnCompleteListener(task -> {
+                                if (auth.getCurrentUser() == null || auth.getCurrentUser() == authResult.getUser())
+                                    handleNewGoogleUser();
+                            });
                         }
-                    } else {
+                    } else if (binding == screen) {
                         changeScreen();
                     }
                 })
                 .addOnFailureListener(e -> {
+                    if (binding != screen || screen == null) return;
                     setLoadingState(false);
-                    Toast.makeText(requireContext(), R.string.google_error, Toast.LENGTH_LONG).show();
+                    CruxNotice.makeText(requireContext(), AuthForm.errorLabel(e, R.string.google_error),
+                            Toast.LENGTH_LONG).show();
                 });
     }
 
     private void handleNewGoogleUser() {
         auth.signOut();
-        GoogleAuthManager.clearCredentialState(requireContext(), () -> {
-            if (!isAdded() || binding == null) return;
-            setLoadingState(false);
-            Toast.makeText(requireContext(), R.string.error_login_new_user, Toast.LENGTH_LONG).show();
-            Navigation.findNavController(requireView()).navigate(R.id.action_login_to_signUp);
-        });
+        if (!isAdded() || binding == null) return;
+        GoogleAuthManager.clearCredentialState(requireContext(), () -> {});
+        setLoadingState(false);
+        CruxNotice.makeText(requireContext(), R.string.error_login_new_user, Toast.LENGTH_LONG).show();
+        Navigation.findNavController(requireView()).navigate(R.id.action_login_to_signUp);
     }
 
-    // --- DİĞER FONKSİYONLAR (AYNEN KORUNDU) ---
 
     private void loginFunc() {
-        String email = binding.emailInput.getText().toString().trim();
+        if (binding == null || busy) return;
+        final FragmentLoginBinding screen = binding;
+        String email = AuthForm.email(binding.emailInput.getText());
+        binding.emailInputLayout.setError(null);
+        if (!AuthForm.validEmail(email)) {
+            binding.emailInputLayout.setError(getString(R.string.crux_invalid_email));
+            binding.emailInput.requestFocus();
+            return;
+        }
         String password = binding.passwordInput.getText().toString();
 
-        if (email.isEmpty() || password.isEmpty()) {
-            Toast.makeText(requireContext(), getString(R.string.msg_fill_all_fields), Toast.LENGTH_SHORT).show();
+        binding.passwordInputLayout.setError(null);
+        if (password.isEmpty()) {
+            binding.passwordInputLayout.setError(getString(R.string.msg_fill_all_fields));
+            binding.passwordInput.requestFocus();
             return;
         }
 
@@ -137,36 +166,46 @@ public class Login extends Fragment {
 
         auth.signInWithEmailAndPassword(email, password)
                 .addOnSuccessListener(authResult -> {
-                    changeScreen();
+                    if (binding == screen) changeScreen();
                 })
                 .addOnFailureListener(e -> {
+                    if (binding != screen) return;
                     setLoadingState(false);
-                    Toast.makeText(requireContext(), getString(R.string.error_login_failed), Toast.LENGTH_LONG).show();
+                    CruxNotice.makeText(requireContext(), AuthForm.errorLabel(e, R.string.error_login_failed),
+                            Toast.LENGTH_LONG).show();
                 });
     }
 
-    private void forgotPasswordFunc(View view) {
-        String email = binding.emailInput.getText().toString().trim();
-        if (email.isEmpty()) {
-            Toast.makeText(requireContext(), getString(R.string.msg_enter_email), Toast.LENGTH_SHORT).show();
+    private void forgotPasswordFunc() {
+        if (binding == null || busy) return;
+        final FragmentLoginBinding screen = binding;
+        String email = AuthForm.email(screen.emailInput.getText());
+        if (!AuthForm.validEmail(email)) {
+            screen.emailInputLayout.setError(getString(R.string.crux_invalid_email));
+            screen.emailInput.requestFocus();
             return;
         }
-
-        auth.sendPasswordResetEmail(email)
-                .addOnSuccessListener(unused -> {
-                    Toast.makeText(requireContext(), getString(R.string.msg_reset_email_sent), Toast.LENGTH_SHORT)
-                            .show();
-                })
-                .addOnFailureListener(e -> {
-                    Toast.makeText(requireContext(), getString(R.string.error_reset_failed), Toast.LENGTH_LONG).show();
-                });
+        screen.emailInputLayout.setError(null);
+        setLoadingState(true);
+        auth.sendPasswordResetEmail(email).addOnCompleteListener(result -> {
+            if (binding != screen) return;
+            setLoadingState(false);
+            int notice = result.getException() instanceof com.google.firebase.FirebaseNetworkException
+                    ? R.string.crux_auth_network : R.string.crux_reset_generic;
+            CruxNotice.makeText(requireContext(), notice, Toast.LENGTH_LONG).show();
+        });
     }
 
     private void setLoadingState(boolean isLoading) {
+        if (binding == null) return;
+        busy = isLoading;
+        binding.tvForgotPassword.setEnabled(!isLoading);
+        binding.tvGoToSignUp.setEnabled(!isLoading);
         if (isLoading) {
             binding.btnLogin.setEnabled(false);
-            binding.btnLogin.setText("");
-            binding.progressBar.setVisibility(View.VISIBLE);
+
+            binding.progressBar.setVisibility(android.animation.ValueAnimator.areAnimatorsEnabled()
+                    ? View.VISIBLE : View.GONE);
             binding.btnGoogleLogin.setEnabled(false); // Google'ı da kilitle
         } else {
             binding.btnLogin.setEnabled(true);
@@ -177,7 +216,7 @@ public class Login extends Fragment {
     }
 
     private void changeScreen() {
-        if (getActivity() != null) {
+        if (binding != null && getActivity() != null && auth.getCurrentUser() != null) {
             Intent intent = new Intent(getActivity(), HomeActivity.class);
             intent.addFlags(
                     Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);

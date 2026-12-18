@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="4dp">
+    <selector>
+        <item android:state_enabled="false">
+            <shape>
+                <solid android:color="@color/crux_surface_muted" />
+                <corners android:radius="24dp" />
+            </shape>
+        </item>
+        <item>
+            <ripple android:color="@color/crux_action_ripple">
+                <item>
+                    <shape>
+                        <gradient android:angle="315" android:startColor="@color/crux_send_start"
+                            android:endColor="@color/crux_send_end" />
+                        <corners android:radius="24dp" />
+                    </shape>
+                </item>
+            </ripple>
+        </item>
+    </selector>
+</inset>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="crux_audio_play">오디오 재생</string>
+    <string name="crux_audio_pause">오디오 일시 정지</string>
+    <string name="crux_audio_loading">오디오 로딩 중</string>
+    <string name="crux_audio_error">오디오를 재생할 수 없음</string>
+</resources>

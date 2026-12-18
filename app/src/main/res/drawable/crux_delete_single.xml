@@ -1,0 +1,8 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="76dp" android:height="58dp" android:viewportWidth="76" android:viewportHeight="58">
+    <group android:rotation="-8" android:pivotX="32" android:pivotY="28">
+        <path android:fillColor="@color/crux_accent_soft" android:strokeColor="@color/crux_accent" android:strokeWidth="1.7" android:strokeLineJoin="round" android:pathData="M17,9h29Q57,9 57,20V33Q57,44 46,44H26L14,51V43Q6,41 6,33V20Q6,9 17,9Z"/>
+        <path android:strokeColor="@color/crux_accent" android:strokeWidth="2.6" android:strokeLineCap="round" android:pathData="M18,22h26M18,30h16"/>
+    </group>
+    <path android:fillColor="@color/crux_danger" android:strokeColor="@color/crux_surface" android:strokeWidth="3" android:pathData="M43,40a15,15 0,1 0,30 0a15,15 0,1 0,-30 0"/>
+    <path android:strokeColor="@color/crux_danger_soft" android:strokeWidth="1.65" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M51,36h14M55,36v-2h6v2M53,39l1,8h8l1,-8M58,39v5"/>
+</vector>

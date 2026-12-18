@@ -1,12 +1,15 @@
 package com.furkanfidanoglu.cruxaisummarize.fragment;
 
-import android.content.ContentValues;
+import com.furkanfidanoglu.cruxaisummarize.util.helpers.CruxNotice;
+
 import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
-import android.os.Environment;
-import android.provider.MediaStore;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputFilter;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -18,45 +21,44 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.FileProvider;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
+import com.furkanfidanoglu.cruxaisummarize.BuildConfig;
 import com.furkanfidanoglu.cruxaisummarize.R;
 import com.furkanfidanoglu.cruxaisummarize.adapter.ChatAdapter;
 import com.furkanfidanoglu.cruxaisummarize.data.model.MessageModel;
 import com.furkanfidanoglu.cruxaisummarize.databinding.FragmentTextDocBinding;
-import com.furkanfidanoglu.cruxaisummarize.network.GeminiClient;
+import com.furkanfidanoglu.cruxaisummarize.data.model.ChatContext;
+import com.furkanfidanoglu.cruxaisummarize.data.model.ConversationMemory;
+import com.furkanfidanoglu.cruxaisummarize.util.managers.ChatDelivery;
 import com.furkanfidanoglu.cruxaisummarize.permission.AudioPermission;
 import com.furkanfidanoglu.cruxaisummarize.permission.DataPermission;
 import com.furkanfidanoglu.cruxaisummarize.permission.DocPermission;
 import com.furkanfidanoglu.cruxaisummarize.permission.GalleryPermission;
-import com.furkanfidanoglu.cruxaisummarize.util.helpers.ContentUriUtil;
+import com.furkanfidanoglu.cruxaisummarize.util.helpers.AttachmentFormat;
+import com.furkanfidanoglu.cruxaisummarize.util.helpers.AttachmentInput;
+import com.furkanfidanoglu.cruxaisummarize.util.helpers.AttachmentJob;
+import com.furkanfidanoglu.cruxaisummarize.util.helpers.DocumentText;
 import com.furkanfidanoglu.cruxaisummarize.util.managers.FirebaseDBManager;
 import com.furkanfidanoglu.cruxaisummarize.util.helpers.ImageUtil;
 import com.furkanfidanoglu.cruxaisummarize.util.managers.SessionManager;
-import com.furkanfidanoglu.cruxaisummarize.util.helpers.WebScraper;
 import com.google.firebase.Timestamp;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
 
-import org.apache.poi.ss.usermodel.Cell;
-import org.apache.poi.ss.usermodel.Row;
-import org.apache.poi.ss.usermodel.Sheet;
-import org.apache.poi.ss.usermodel.Workbook;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
-import org.apache.poi.xwpf.usermodel.XWPFDocument;
-import org.apache.poi.xwpf.usermodel.XWPFParagraph;
-
-import java.io.BufferedReader;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
+import java.io.File;
 import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class TextDoc extends Fragment {
+    private static final long CONNECTION_SETTLE_MS = 750;
     private FragmentTextDocBinding binding;
     private final ChatAdapter adapter = new ChatAdapter();
-    private GeminiClient geminiClient;
     private FirebaseDBManager dbManager;
     private SessionManager sessionManager;
 
@@ -68,22 +70,144 @@ public class TextDoc extends Fragment {
 
     // Flags & Data
     private boolean isLoading = false;
-    private boolean isLinkRequest = false;
     private String currentChatId;
+    private String previousComposerChat;
+    private boolean currentChatSaved;
+    private boolean savedChatLoading;
+    private boolean historyLoadFailed;
+    private boolean loadingOlderMessages;
+    private boolean olderMessagesFailed;
+    private int loadVersion;
+    private int mediaVersion;
+    private String pickerChat;
+    private int pickerCredits = 3;
+    private int pickerRequest;
+    private boolean checkingCredits;
 
-    // Typewriter Fields
-    private final android.os.Handler typewriterHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-    private Runnable activeTypewriterRunnable = null;
-    private MessageModel activeTypewriterMessage = null;
-    private String activeTypewriterFullText = null;
+    private void checkPickerCredits(boolean audio, Runnable launch) {
+        if (checkingCredits || isLoading || mediaJob != null || sessionManager.isTemporary()) return;
+        int selected = previousFiles.size() + (selectedFormat == null ? 0 : 1);
+        if (selected >= 3 || (selected > 0 && (audio || "AUDIO".equals(selectedMediaType)))) {
+            CruxNotice.makeText(requireContext(), R.string.crux_file_limit, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        var owner = screenOwner;
+        if (owner == null || owner != FirebaseAuth.getInstance().getCurrentUser()) {
+            CruxNotice.makeText(requireContext(), R.string.error_auth, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int request = ++pickerRequest;
+        var screen = binding;
+        String chat = currentChatId;
+        checkingCredits = true;
+        screen.creditNotice.setVisibility(View.GONE);
+        screen.creditProgress.setVisibility(View.VISIBLE);
+        com.furkanfidanoglu.cruxaisummarize.network.CruxUsage.load(owner).addOnCompleteListener(task -> {
+            if (binding != screen || request != pickerRequest) return;
+            checkingCredits = false;
+            screen.creditProgress.setVisibility(View.GONE);
+            if (!isResumed() || !Objects.equals(chat, currentChatId) || isLoading || mediaJob != null
+                    || owner != FirebaseAuth.getInstance().getCurrentUser() || sessionManager.isTemporary()
+                    || screen.layoutAttachments.getVisibility() != View.VISIBLE) return;
+            if (!task.isSuccessful()) {
+                screen.creditNotice.setText(R.string.crux_usage_unavailable);
+                screen.creditNotice.setVisibility(View.VISIBLE);
+                return;
+            }
+            pickerCredits = task.getResult().remaining;
+            if (pickerCredits <= selected) {
+                screen.creditNotice.setText(R.string.crux_no_file_credit);
+                screen.creditNotice.setVisibility(View.VISIBLE);
+                return;
+            }
+            pickerChat = chat;
+            hideAttachmentMenu();
+            launch.run();
+        });
+    }
+    private FirebaseUser screenOwner;
+    private final Runnable chatListener = this::renderSession;
     private boolean isUserScrollingUp = false;
+    private final Handler connectionHandler = new Handler(Looper.getMainLooper());
+    private ConnectivityManager connectivity;
+    private ConnectivityManager.NetworkCallback connectionCallback;
+    private boolean offline;
+    private final Runnable showConnectionState = () -> {
+        if (binding == null || connectionCallback == null) return;
+        NetworkCapabilities caps = connectivity.getNetworkCapabilities(connectivity.getActiveNetwork());
+        offline = caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        updateConnectionNotice();
+    };
 
     // Selected Media Data
     private byte[] selectedImageBytes;
-    private Uri currentPhotoUri;
-    private Uri selectedMediaUri;
+    private File selectedFile;
+    private AttachmentFormat selectedFormat;
+    private long selectedFileSize;
+    private final java.util.List<ChatDelivery.Part> previousFiles = new java.util.ArrayList<>();
+    private final java.util.ArrayDeque<Runnable> pendingFiles = new java.util.ArrayDeque<>();
+    private AttachmentJob mediaJob;
+
+    private void enqueueFile(boolean audio, Runnable task) {
+        if (!pickerMatchesChat()) return;
+        int count = previousFiles.size() + (selectedFormat == null ? 0 : 1)
+                + pendingFiles.size() + (mediaJob == null ? 0 : 1);
+        if (count >= pickerCredits && pickerCredits < 3) {
+            CruxNotice.makeText(requireContext(), R.string.crux_no_file_credit, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (count >= 3 || (count > 0 && (audio || "AUDIO".equals(selectedMediaType)))) {
+            CruxNotice.makeText(requireContext(), R.string.crux_file_limit, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (mediaJob == null) task.run();
+        else pendingFiles.add(task);
+    }
+
+    private void nextFile() {
+        mediaJob = null;
+        if (!pendingFiles.isEmpty() && pickerMatchesChat()) pendingFiles.remove().run();
+        else if (binding != null) setLoadingState(isLoading);
+    }
+
+    private ChatDelivery.Part selection() {
+        String type = selectedMediaType == null ? "DOC" : selectedMediaType;
+        MessageModel item = new MessageModel(UUID.randomUUID().toString(), "user",
+                "IMAGE".equals(type) ? "" : selectedFileName, type, Timestamp.now());
+        item.setFileName(selectedFileName);
+        item.setMediaSize(selectedFileSize);
+        item.setMediaMime(selectedFormat.mime);
+        item.setImage(selectedImageBytes);
+        item.setDocumentText(extractedDocText != null ? extractedDocText : extractedDataText);
+        return new ChatDelivery.Part(item, selectedFormat, selectedFile,
+                extractedDocText != null ? extractedDocText : extractedDataText);
+    }
+
+    private void stashSelection() {
+        if (selectedFormat != null) previousFiles.add(selection());
+    }
+
+    private void removeFile(int index) {
+        if (mediaJob != null) return;
+        if (index < previousFiles.size()) previousFiles.remove(index).release();
+        else if (!previousFiles.isEmpty()) {
+            AttachmentInput.delete(selectedFile);
+            ChatDelivery.Part last = previousFiles.remove(previousFiles.size() - 1);
+            selectedFile = last.file;
+            selectedFileName = last.item.getFileName();
+            selectedFileSize = last.item.getMediaSize();
+            selectedImageBytes = last.item.getImage();
+            selectedFormat = last.format;
+            selectedMediaType = selectedFormat.mediaType;
+            extractedDocText = selectedFormat == AttachmentFormat.DOCX ? last.extracted : null;
+            extractedDataText = selectedFormat == AttachmentFormat.DOCX ? null : last.extracted;
+        } else {
+            resetMediaSelections();
+            return;
+        }
+        renderAttachment();
+    }
     private String selectedMediaType;
-    private long selectedMediaSize = -1L;
     private String selectedFileName;
     private String extractedDocText;
     private String extractedDataText;
@@ -92,18 +216,48 @@ public class TextDoc extends Fragment {
     private final ActivityResultLauncher<Uri> cameraLauncher = registerForActivityResult(
             new ActivityResultContracts.TakePicture(),
             success -> {
-                Uri photoUri = restoreCurrentPhotoUri();
-                clearStoredPhotoUri();
-                if (photoUri == null) return;
-
-                long capturedSize = isAdded()
-                        ? ContentUriUtil.getMetadata(requireContext(), photoUri).size
-                        : -1L;
-                if (Boolean.TRUE.equals(success) || capturedSize > 0L) {
-                    processSelectedImage(photoUri, true);
-                } else if (isAdded()) {
-                    requireContext().getContentResolver().delete(photoUri, null, null);
+                File photo = restoreCameraFile();
+                clearStoredCameraFile();
+                if (photo == null) return;
+                Context context = getContext();
+                if (!photo.isFile()) {
+                    AttachmentInput.deleteOwned(context, photo);
+                    return;
                 }
+
+                boolean usable = Boolean.TRUE.equals(success) && photo.length() > 0L
+                        && context != null && pickerMatchesChat();
+                if (usable) {
+                    Uri photoUri;
+                    try {
+                        photoUri = FileProvider.getUriForFile(context,
+                                BuildConfig.APPLICATION_ID + ".fileprovider", photo);
+                    } catch (RuntimeException unavailable) {
+                        AttachmentInput.delete(photo);
+                        return;
+                    }
+                    if (previousFiles.size() >= 2 || "AUDIO".equals(selectedMediaType)) {
+                        AttachmentInput.delete(photo);
+                        CruxNotice.makeText(requireContext(), R.string.crux_file_limit, Toast.LENGTH_SHORT).show();
+                    } else processSelectedImage(photoUri, photo);
+                } else {
+                    AttachmentInput.deleteOwned(context, photo);
+                }
+            });
+
+    private OnDeviceDictation dictation;
+    private String microphoneChat;
+    private boolean microphoneGranted;
+    private final ActivityResultLauncher<String> microphonePermission = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(), granted -> {
+                if (dictation == null || microphoneChat == null) return;
+                if (!granted) {
+                    microphoneChat = null;
+                    CruxNotice.makeText(requireContext(), R.string.perm_denied, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                microphoneGranted = true;
+                startGrantedDictation();
             });
 
     private final ActivityResultLauncher<String> cameraPermissionLauncher = registerForActivityResult(
@@ -111,8 +265,22 @@ public class TextDoc extends Fragment {
             granted -> {
                 if (Boolean.TRUE.equals(granted)) {
                     openCamera();
-                } else if (isAdded()) {
-                    Toast.makeText(requireContext(), R.string.perm_denied, Toast.LENGTH_SHORT).show();
+                } else if (isAdded() && binding != null) {
+                    if (shouldShowRequestPermissionRationale(android.Manifest.permission.CAMERA)) {
+                        CruxNotice.makeText(requireContext(), R.string.perm_denied, Toast.LENGTH_SHORT).show();
+                    } else {
+                        prompt(R.string.menu_camera, R.string.perm_denied, R.string.crux_drawer_settings, () -> {
+                                    Context context = getContext();
+                                    if (context == null) return;
+                                    try {
+                                        startActivity(new android.content.Intent(
+                                                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                Uri.fromParts("package", context.getPackageName(), null)));
+                                    } catch (android.content.ActivityNotFoundException unavailable) {
+                                        CruxNotice.makeText(context, R.string.crux_link_unavailable, Toast.LENGTH_SHORT).show();
+                                    }
+                        });
+                    }
                 }
             });
 
@@ -125,47 +293,124 @@ public class TextDoc extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        geminiClient = GeminiClient.getInstance(requireContext());
+        if (savedInstanceState != null) {
+            pickerChat = savedInstanceState.getString("pickerChat");
+            pickerCredits = savedInstanceState.getInt("pickerCredits", 3);
+        }
+        screenOwner = FirebaseAuth.getInstance().getCurrentUser();
         dbManager = FirebaseDBManager.getInstance();
         sessionManager = SessionManager.getInstance();
         mediaExecutor = Executors.newSingleThreadExecutor();
-
-        sessionManager.setChatCallback(new SessionManager.ChatCallback() {
-            @Override
-            public void onSuccess(MessageModel botMessage) {
-                typewriterHandler.post(() -> {
-                    if (isAdded() && getActivity() != null) {
-                        adapter.removeLoadingItem();
-                        startTypewriterEffect(botMessage, botMessage.getContent());
-                        updateEmptyState();
-                    }
-                });
+        Context cacheContext = requireContext().getApplicationContext();
+        mediaExecutor.execute(() -> AttachmentInput.cleanExpired(cacheContext));
+        android.content.res.Configuration configuration = getResources().getConfiguration();
+        boolean stackCards = configuration.fontScale >= 1.5f || configuration.screenWidthDp < 340;
+        if (stackCards) {
+            binding.conversationBubbles.getLayoutParams().height = dpToPx(96);
+            binding.chatTemplates.setOrientation(android.widget.LinearLayout.VERTICAL);
+            binding.templateColumn.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            android.widget.LinearLayout.LayoutParams website = new android.widget.LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            website.topMargin = dpToPx(10);
+            binding.templateWebsite.setLayoutParams(website);
+        }
+        binding.layoutEmptyState.addOnLayoutChangeListener((viewport, left, top, right, bottom,
+                oldLeft, oldTop, oldRight, oldBottom) -> {
+            boolean compact = stackCards || configuration.fontScale >= 1.25f
+                    || bottom - top < dpToPx(590);
+            int artHeight = dpToPx(compact ? 96 : 158);
+            if (binding != null && binding.conversationBubbles.getLayoutParams().height != artHeight) {
+                binding.conversationBubbles.getLayoutParams().height = artHeight;
+                binding.conversationBubbles.requestLayout();
             }
-
-            @Override
-            public void onError(Throwable t) {
-                typewriterHandler.post(() -> {
-                    if (isAdded() && getActivity() != null) {
-                        adapter.removeLoadingItem();
-                        String displayError = t.getMessage();
-                        if (displayError == null || displayError.isEmpty()) {
-                            displayError = getString(R.string.error_unknown);
-                        }
-                        Toast.makeText(getContext(), displayError, Toast.LENGTH_LONG).show();
-                        setLoadingState(false);
-                    }
-                });
+            int spacing = compact ? dpToPx(16)
+                    : Math.min(dpToPx(104), Math.max(dpToPx(12), (bottom - top) / 7));
+            View welcome = binding == null ? null : binding.chatWelcome;
+            if (welcome != null && welcome.getPaddingTop() != spacing) {
+                welcome.setPaddingRelative(welcome.getPaddingStart(), spacing, welcome.getPaddingEnd(),
+                        welcome.getPaddingBottom());
             }
         });
-
-        // 🔥 HAYAT KURTARAN HAMLE: Fragment açıldığında yükleniyor modunu sıfırla.
-        // Böylece kullanıcı geri döndüğünde butonlar kilitli kalmaz.
-        setLoadingState(false);
+        if ((configuration.uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES) {
+            binding.chatTitle.setImageTintList(android.content.res.ColorStateList.valueOf(
+                    requireContext().getColor(R.color.crux_wordmark_start)));
+        }
         setupRecyclerView();
-        setupSessionManagement(getArguments());
         setupPermissions();
         setupClickListeners();
         setupBackPressHandler();
+        sessionManager.setListener(chatListener);
+        previousComposerChat = savedInstanceState == null ? currentChatId
+                : savedInstanceState.getString("composerChat", currentChatId);
+        setupSessionManagement(getArguments());
+        dictation = new OnDeviceDictation(binding);
+        dictation.onLocalUnavailable(this::requestDictation);
+        if (sessionManager.supportsTemporary()) {
+            binding.startTemporary.setVisibility(View.VISIBLE);
+            binding.conversationArt.setBackground(null);
+            binding.conversationArt.setFocusable(true);
+            binding.conversationArt.setOnClickListener(v -> {
+                if (!isResumed() || isLoading || sessionManager.isTemporary()) return;
+                prompt(R.string.crux_temporary, temporaryInfo(), R.string.crux_start_temporary, () -> {
+                    if (binding == null || !isResumed() || isLoading || selectedFormat != null
+                            || binding.etMessage.length() != 0 || adapter.getItemCount() != 0) return;
+                    hideAttachmentMenu();
+                    startNewChatInternal();
+                    sessionManager.beginTemporary();
+                    currentChatId = sessionManager.getActiveChatId();
+                    showTemporaryMode();
+                });
+            });
+        }
+        if (sessionManager.isTemporary()) showTemporaryMode();
+    }
+
+    private int temporaryInfo() {
+        return R.string.crux_temporary_info;
+    }
+
+    private boolean addedSecureFlag;
+
+    private void releaseTemporaryProtection() {
+        if (addedSecureFlag && getActivity() != null) {
+            requireActivity().getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            addedSecureFlag = false;
+        }
+    }
+
+    private void showTemporaryMode() {
+        android.view.Window window = requireActivity().getWindow();
+        int secure = android.view.WindowManager.LayoutParams.FLAG_SECURE;
+        if ((window.getAttributes().flags & secure) == 0) {
+            window.addFlags(secure);
+            addedSecureFlag = true;
+        }
+        pickerChat = null;
+        binding.etMessage.setSaveEnabled(false);
+        binding.etMessage.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        binding.etMessage.setImeOptions(binding.etMessage.getImeOptions()
+                | android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        binding.btnAttach.setVisibility(View.GONE);
+        binding.etMessage.setHint(R.string.crux_temporary);
+        binding.greeting.setText(R.string.crux_temporary);
+        binding.chatOpening.setText(temporaryInfo());
+        updateChatTemplates();
+    }
+
+    private int dpToPx(int dp) {
+        return Math.round(dp * getResources().getDisplayMetrics().density);
+    }
+
+    private long lastExitPress;
+    private long lastNewChat;
+    private CruxNotice chatNotice;
+
+    private void notifyChat(int label) {
+        if (chatNotice != null) chatNotice.cancel();
+        chatNotice = CruxNotice.makeText(requireContext(), label, android.widget.Toast.LENGTH_SHORT);
+        chatNotice.show();
     }
 
     private void setupBackPressHandler() {
@@ -173,13 +418,22 @@ public class TextDoc extends Fragment {
                 new androidx.activity.OnBackPressedCallback(true) {
                     @Override
                     public void handleOnBackPressed() {
-                        if (binding != null && binding.layoutAttachments.getVisibility() == View.VISIBLE) {
+                        if (dictation != null && dictation.active()) {
+                            dictation.cancel();
+                        } else if (binding != null && binding.layoutAttachments.getVisibility() == View.VISIBLE) {
                             hideAttachmentMenu();
-                        } else if (adapter.getItemCount() > 0) {
+                        } else if (sessionManager.isTemporary() || adapter.getItemCount() > 0 || savedChatLoading || historyLoadFailed) {
                             startNewChatInternal();
+                            notifyChat(R.string.new_chat);
                         } else {
-                            setEnabled(false); // Sisteme devret
-                            requireActivity().getOnBackPressedDispatcher().onBackPressed();
+                            long now = android.os.SystemClock.elapsedRealtime();
+                            if (lastExitPress != 0 && now - lastExitPress < 2000) {
+                                if (chatNotice != null) chatNotice.cancel();
+                                requireActivity().finish();
+                            } else {
+                                lastExitPress = now;
+                                notifyChat(R.string.crux_exit_again);
+                            }
                         }
                     }
                 });
@@ -191,6 +445,16 @@ public class TextDoc extends Fragment {
         binding.chatRecyclerView.setLayoutManager(lm);
         binding.chatRecyclerView.setAdapter(adapter);
         binding.chatRecyclerView.setItemAnimator(null);
+        var list = binding.chatRecyclerView;
+        adapter.setOnReplyGrowth(() -> list.post(() -> {
+            if (binding == null || binding.chatRecyclerView != list || isUserScrollingUp
+                    || list.getScrollState() != androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_IDLE) return;
+            View last = lm.findViewByPosition(adapter.getItemCount() - 1);
+            if (last != null) {
+                int excess = last.getBottom() + list.getPaddingBottom() - list.getHeight();
+                if (excess > 0) list.scrollBy(0, excess);
+            }
+        }));
 
         binding.chatRecyclerView.addOnScrollListener(new androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
             @Override
@@ -205,6 +469,7 @@ public class TextDoc extends Fragment {
                         if (lastPos >= adapter.getItemCount() - 1) {
                             isUserScrollingUp = false;
                         }
+                        updateJumpButton();
                     }
                 }
             }
@@ -212,219 +477,314 @@ public class TextDoc extends Fragment {
             @Override
             public void onScrolled(@NonNull androidx.recyclerview.widget.RecyclerView recyclerView, int dx, int dy) {
                 super.onScrolled(recyclerView, dx, dy);
-                if (dy < 0) {
-                    isUserScrollingUp = true;
-                }
+                if (dy < 0) isUserScrollingUp = true;
+                if (!recyclerView.canScrollVertically(1)) isUserScrollingUp = false;
+                updateJumpButton();
             }
         });
     }
 
     private void setupSessionManagement(Bundle args) {
-        String incomingId = (args != null) ? args.getString("chatId") : null;
-        String activeSessionId = sessionManager.getActiveChatId();
-        if (incomingId != null) {
-            if (!incomingId.equals(activeSessionId)) {
-                geminiClient.resetChat();
-                currentChatId = incomingId;
-                loadOldMessages(currentChatId);
-                args.remove("chatId");
-            } else {
-                currentChatId = activeSessionId;
-                restoreSessionToUI();
-            }
+        String incoming = args == null ? null : args.getString("chatId");
+        String active = sessionManager.getActiveChatId();
+        if (incoming != null && !incoming.equals(active)) {
+            sessionManager.setActiveChatId(incoming);
+            currentChatId = incoming;
+            isUserScrollingUp = false;
+            resetMediaSelections();
+            loadOldMessages(incoming);
+        } else if (active != null) {
+            currentChatId = active;
+            currentChatSaved = sessionManager.isSavedChat();
+            if (currentChatSaved && !sessionManager.hasLoadedChat()) loadOldMessages(active);
+            else renderSession();
         } else {
-            if (activeSessionId != null) {
-                currentChatId = activeSessionId;
-                restoreSessionToUI();
-            } else {
-                startNewChatInternal();
-            }
+            startNewChatInternal();
         }
+        if (args != null) args.remove("chatId");
     }
 
     private void setupPermissions() {
-        textDocPermission = new GalleryPermission(this, uri -> processSelectedImage(uri, false));
-
-        audioPermission = new AudioPermission(this, (uri, fileName, fileSize) -> {
-            if (uri != null && binding != null) {
-                resetMediaSelections();
-                selectedMediaUri = uri;
-                selectedMediaType = "AUDIO";
-                selectedMediaSize = fileSize;
-                selectedFileName = fileName;
-
-                binding.etMessage.setHint(fileName);
-                binding.etMessage.setText("");
-                Toast.makeText(getContext(), getString(R.string.msg_file_uploaded, fileName), Toast.LENGTH_SHORT)
-                        .show();
-            }
+        textDocPermission = new GalleryPermission(this, uri -> {
+            enqueueFile(false, () -> processSelectedImage(uri, null));
         });
-
-        docPermission = new DocPermission(this, (uri, fileName, fileSize) -> {
-            if (uri != null && binding != null) {
-                resetMediaSelections();
-                selectedFileName = fileName;
-                binding.etMessage.setHint(fileName);
-                binding.etMessage.setText("");
-
-                // Eğer DOCX ise Apache POI ile okumak için Thread başlatıyoruz
-                if (fileName.toLowerCase().endsWith(".docx")) {
-                    Toast.makeText(getContext(), getString(R.string.msg_reading_word), Toast.LENGTH_SHORT).show();
-                    Context appContext = requireContext().getApplicationContext();
-                    mediaExecutor.execute(() -> {
-                        String text = readDocxFile(appContext, uri);
-
-                        if (isAdded() && getActivity() != null) {
-                            getActivity().runOnUiThread(
-                                    () -> handleParsedTextResult(text, getString(R.string.msg_word_ready)));
-                        }
-                    });
-                } else {
-                    selectedMediaUri = uri;
-                    selectedMediaType = "DOC";
-                    selectedMediaSize = fileSize;
-                    Toast.makeText(getContext(), fileName, Toast.LENGTH_SHORT).show();
-                }
-            }
-        });
-
-        dataPermission = new DataPermission(this, (uri, fileName, fileSize) -> {
-            if (uri != null && binding != null) {
-                resetMediaSelections();
-                selectedFileName = fileName;
-                binding.etMessage.setHint(fileName);
-                binding.etMessage.setText("");
-
-                Toast.makeText(getContext(), getString(R.string.msg_reading_data), Toast.LENGTH_SHORT).show();
-
-                Context appContext = requireContext().getApplicationContext();
-                mediaExecutor.execute(() -> {
-                    String text = null;
-                    if (fileName.toLowerCase().endsWith(".csv")) {
-                        text = readCsvFile(appContext, uri);
-                    } else if (fileName.toLowerCase().endsWith(".xlsx") || fileName.toLowerCase().endsWith(".xls")) {
-                        text = readExcelFile(appContext, uri);
-                    }
-
-                    if (text != null && !text.isEmpty()) {
-                        // Burada veri çok uzunsa kırpma yapıyorsun, aynen kalsın
-                        if (text.length() > 100000) {
-                            text = text.substring(0, 100000) + "\n...[DATA TRUNCATED]...";
-                        }
-                        extractedDataText = text;
-                        if (isAdded()) {
-                            requireActivity().runOnUiThread(() -> Toast
-                                    .makeText(getContext(), getString(R.string.msg_data_ready), Toast.LENGTH_SHORT)
-                                    .show());
-                        }
-                    } else {
-                        if (isAdded()) {
-                            requireActivity().runOnUiThread(() -> Toast
-                                    .makeText(getContext(), getString(R.string.error_read_file), Toast.LENGTH_SHORT)
-                                    .show());
-                            }
-                        }
-                });
-            }
-        });
+        audioPermission = new AudioPermission(this, (uri, name, size) -> enqueueFile(true, () -> prepareAttachment(uri, name, true, false)));
+        docPermission = new DocPermission(this, (uri, name, size) -> enqueueFile(false, () -> prepareAttachment(uri, name, false, false)));
+        dataPermission = new DataPermission(this, (uri, name, size) -> enqueueFile(false, () -> prepareAttachment(uri, name, false, true)));
     }
 
-    private void processSelectedImage(Uri uri, boolean fromCamera) {
-        if (uri == null || binding == null || mediaExecutor == null) return;
-        binding.etMessage.setHint(getString(fromCamera
-                ? R.string.msg_processing_photo
-                : R.string.msg_processing_image));
+    private boolean pickerMatchesChat() {
+        return binding != null && !isLoading && !sessionManager.isTemporary() && Objects.equals(pickerChat, currentChatId)
+                && screenOwner != null && screenOwner == FirebaseAuth.getInstance().getCurrentUser();
+    }
 
-        Context appContext = requireContext().getApplicationContext();
-        mediaExecutor.execute(() -> {
-            byte[] processed = ImageUtil.processImage(appContext, uri);
-            if (!isAdded()) return;
-
-            requireActivity().runOnUiThread(() -> {
-                if (binding == null) return;
-                if (processed == null || processed.length == 0) {
-                    binding.etMessage.setHint(getString(R.string.hint_type_message));
-                    Toast.makeText(requireContext(), R.string.error_read_file, Toast.LENGTH_SHORT).show();
+    private void prepareAttachment(Uri uri, String name, boolean audio, boolean table) {
+        if (uri == null || !pickerMatchesChat()) return;
+        cancelPendingMediaTask();
+        int version = ++mediaVersion;
+        FragmentTextDocBinding screen = binding;
+        Context context = requireContext().getApplicationContext();
+        String safeName = AttachmentFormat.safeName(name);
+        java.util.Locale locale = getResources().getConfiguration().getLocales().get(0);
+        screen.etMessage.setHint(R.string.crux_chat_preparing);
+        AttachmentJob job = new AttachmentJob(null);
+        mediaJob = job;
+        binding.btnSend.setEnabled(false);
+        binding.btnAttach.setEnabled(false);
+        java.util.concurrent.Future<?> running;
+        try {
+            running = mediaExecutor.submit(() -> {
+                if (!job.begin()) return;
+                File cached = null;
+            AttachmentFormat format = null;
+            String parsed = null;
+            int problem = 0;
+            try {
+                format = AttachmentFormat.identify(safeName, context.getContentResolver().getType(uri), audio);
+                if (format == null || (table && format != AttachmentFormat.CSV
+                        && format != AttachmentFormat.XLS && format != AttachmentFormat.XLSX)) {
+                    throw new AttachmentInput.InvalidType();
+                }
+                long limit = table ? AttachmentInput.MAX_TABLE_BYTES
+                        : audio ? AttachmentInput.MAX_AUDIO_BYTES
+                        : AttachmentInput.MAX_DOCUMENT_BYTES;
+                cached = AttachmentInput.stage(context, uri, format, limit);
+                if (format.mediaType == null) parsed = DocumentText.extract(cached, format, locale);
+            } catch (AttachmentInput.TooLarge e) {
+                problem = audio ? R.string.msg_audio_large
+                        : table ? R.string.msg_dataset_large : R.string.msg_file_large;
+            } catch (DocumentText.UnsupportedEncoding e) {
+                problem = R.string.crux_attachment_encoding;
+            } catch (DocumentText.CorruptDocument e) {
+                problem = R.string.crux_attachment_corrupt;
+            } catch (AttachmentInput.InvalidType e) {
+                problem = audio ? R.string.crux_attachment_audio_invalid : R.string.crux_attachment_type;
+            } catch (DocumentText.EmptyDocument e) {
+                problem = R.string.crux_attachment_empty;
+            } catch (org.apache.poi.EncryptedDocumentException e) {
+                problem = R.string.crux_attachment_encrypted;
+            } catch (java.io.IOException | RuntimeException e) {
+                problem = R.string.crux_attachment_corrupt;
+            }
+            File staged = cached;
+            AttachmentFormat selected = format;
+            String extracted = parsed;
+            int error = problem;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                if (binding != screen || version != mediaVersion || !pickerMatchesChat()) {
+                    AttachmentInput.delete(staged);
                     return;
                 }
-
-                resetMediaSelections();
-                selectedImageBytes = processed;
-                binding.etMessage.setHint(getString(fromCamera
-                        ? R.string.msg_photo_captured
-                        : R.string.hint_type_message));
-                Toast.makeText(requireContext(), fromCamera
-                                ? R.string.msg_photo_ready
-                                : R.string.msg_image_selected,
-                        Toast.LENGTH_SHORT).show();
+                if (error != 0) {
+                    AttachmentInput.delete(staged);
+                    screen.etMessage.setHint(R.string.hint_type_message);
+                    if (isAdded()) {
+                        CruxNotice.makeText(requireContext(), error, Toast.LENGTH_SHORT).show();
+                    }
+                    renderAttachment();
+                    nextFile();
+                    return;
+                }
+                replaceSelectedAttachment(staged, selected, extracted, safeName);
+                nextFile();
             });
-        });
+            });
+            job.attach(running);
+        } catch (java.util.concurrent.RejectedExecutionException unavailable) {
+            job.release();
+            nextFile();
+        }
     }
 
-    private void handleParsedTextResult(String text, String successMsg) {
-        if (!isAdded())
-            return;
-        if (text != null && !text.isEmpty()) {
-            extractedDocText = text;
-            requireActivity().runOnUiThread(() -> Toast.makeText(getContext(), successMsg, Toast.LENGTH_SHORT).show());
+    private void replaceSelectedAttachment(File staged, AttachmentFormat format,
+                                           String extracted, String safeName) {
+        stashSelection();
+        selectedFile = null;
+        selectedImageBytes = null;
+        extractedDocText = null;
+        extractedDataText = null;
+
+        selectedFileSize = staged.length();
+        selectedFormat = format;
+        selectedFileName = safeName.isEmpty() ? "attachment." + format.extension : safeName;
+        if (extracted == null) {
+            selectedFile = staged;
+            selectedMediaType = format.mediaType;
         } else {
-            requireActivity().runOnUiThread(
-                    () -> Toast.makeText(getContext(), getString(R.string.error_read_file), Toast.LENGTH_SHORT).show());
+            AttachmentInput.delete(staged);
+            selectedMediaType = null;
+            if (format == AttachmentFormat.DOCX) extractedDocText = extracted;
+            else extractedDataText = extracted;
+        }
+        renderAttachment();
+    }
+
+    private void cancelPendingMediaTask() {
+        AttachmentJob job = mediaJob;
+        mediaJob = null;
+        if (job != null) job.cancel();
+    }
+
+    private void renderAttachment() {
+        if (binding == null) return;
+        boolean selected = selectedFileName != null && selectedFormat != null;
+        binding.attachmentPreview.setVisibility(selected ? View.VISIBLE : View.GONE);
+        updateChatTemplates();
+        binding.etMessage.setHint(sessionManager.isTemporary() ? R.string.crux_temporary : R.string.hint_type_message);
+        binding.attachmentPreview.removeAllViews();
+        if (!selected) return;
+        java.util.List<ChatDelivery.Part> files = new java.util.ArrayList<>(previousFiles);
+        files.add(selection());
+        for (int i = 0; i < files.size(); i++) {
+            int index = i;
+            MessageModel item = files.get(i).item;
+            View chip = getLayoutInflater().inflate(R.layout.crux_file_preview, binding.attachmentPreview, false);
+            android.widget.ImageView art = chip.findViewById(R.id.fileArt);
+            android.widget.TextView name = chip.findViewById(R.id.attachmentName);
+            name.setText(item.getFileName());
+            if (item.getImage() != null) {
+                name.setVisibility(View.GONE);
+                art.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                art.setPadding(0,0,0,0);
+                art.setContentDescription(item.getFileName());
+                com.bumptech.glide.Glide.with(art).load(item.getImage()).skipMemoryCache(true)
+                        .diskCacheStrategy(com.bumptech.glide.load.engine.DiskCacheStrategy.NONE)
+                        .into(art);
+                art.setOnClickListener(v -> ChatAdapter.UserViewHolder.showFullScreenImage(
+                        requireContext(), item, item.getFileName()));
+            } else if ("AUDIO".equals(item.getType())) art.setImageResource(R.drawable.crux_attachment_audio);
+            if (item.getImage() == null) {
+                ChatDelivery.Part part = files.get(i);
+                View card = (View) art.getParent();
+                card.setFocusable(true);
+                card.setOnClickListener(v -> com.furkanfidanoglu.cruxaisummarize.util.helpers.AttachmentReader.open(v, item, part.file, part.extracted));
+            }
+            View remove = chip.findViewById(R.id.removeAttachment);
+            remove.setContentDescription(getString(R.string.crux_attachment_remove) + " " + (i + 1) + " " + item.getFileName());
+            remove.setOnClickListener(v -> removeFile(index));
+            binding.attachmentPreview.addView(chip);
+        }
+    }
+
+    private void processSelectedImage(Uri uri, File cameraFile) {
+        if (uri == null || binding == null || mediaExecutor == null) {
+            AttachmentInput.deleteOwned(getContext(), cameraFile);
+            return;
+        }
+        cancelPendingMediaTask();
+        int version = ++mediaVersion;
+        FragmentTextDocBinding screen = binding;
+        boolean fromCamera = cameraFile != null;
+        screen.etMessage.setHint(fromCamera ? R.string.msg_processing_photo : R.string.msg_processing_image);
+        Context context = requireContext().getApplicationContext();
+        AttachmentJob job = new AttachmentJob(cameraFile == null
+                ? null : () -> AttachmentInput.delete(cameraFile));
+        mediaJob = job;
+        binding.btnSend.setEnabled(false);
+        binding.btnAttach.setEnabled(false);
+        java.util.concurrent.Future<?> running;
+        try {
+            running = mediaExecutor.submit(() -> {
+            if (!job.begin()) return;
+            byte[] image;
+            try {
+                image = ImageUtil.processImage(context, uri);
+            } finally {
+                // The camera copy exists only for this capture and is never the user's gallery file.
+                job.release();
+            }
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                if (binding != screen || version != mediaVersion || !pickerMatchesChat()) return;
+                if (image == null || image.length == 0) {
+                    screen.etMessage.setHint(R.string.hint_type_message);
+                    if (isAdded()) {
+                        CruxNotice.makeText(requireContext(), R.string.error_read_file, Toast.LENGTH_SHORT).show();
+                    }
+                    renderAttachment();
+                    nextFile();
+                    return;
+                }
+                stashSelection();
+                selectedFile = null;
+                extractedDocText = null;
+                extractedDataText = null;
+                selectedImageBytes = image;
+                selectedFormat = AttachmentFormat.JPEG;
+                selectedFileName = "image.jpg";
+                selectedFileSize = image.length;
+                selectedMediaType = "IMAGE";
+                renderAttachment();
+                nextFile();
+            });
+            });
+            job.attach(running);
+        } catch (java.util.concurrent.RejectedExecutionException unavailable) {
+            job.release();
+            nextFile();
         }
     }
 
     private void setupClickListeners() {
-        binding.etMessage.setFilters(new InputFilter[] { new InputFilter.LengthFilter(5000) });
+        binding.etMessage.setFilters(new InputFilter[] { new InputFilter.LengthFilter(ChatContext.MAX_INPUT) });
 
+        binding.templateCapabilities.setOnClickListener(v -> sendTemplate(R.string.msg_prompt_capabilities));
+        binding.templateAudio.setOnClickListener(v -> sendTemplate(R.string.msg_prompt_audio));
+        binding.templateWebsite.setOnClickListener(v -> sendTemplate(R.string.msg_prompt_website));
+
+        binding.voiceCancel.setOnClickListener(v -> dictation.cancel());
+        binding.voiceStop.setOnClickListener(v -> dictation.stop());
+        binding.voiceSend.setOnClickListener(v -> {
+            if (!dictation.active() || isLoading || !ChatContext.hasText(binding.etMessage.getText().toString())) return;
+            dictation.finish();
+            binding.btnSend.performClick();
+        });
         binding.btnAttach.setOnClickListener(v -> {
-            if (!isLoading)
+            if (dictation != null && dictation.active()) dictation.finish();
+            if (!isLoading && !sessionManager.isTemporary())
                 toggleAttachmentMenu();
         });
 
         binding.btnSend.setOnClickListener(v -> {
+            if (dictation != null && dictation.active()) {
+                dictation.stop();
+                return;
+            }
             if (isLoading)
                 return;
             hideAttachmentMenu();
             String message = binding.etMessage.getText().toString().trim();
 
-            boolean hasMedia = selectedImageBytes != null || selectedMediaUri != null;
+            boolean hasMedia = selectedImageBytes != null || selectedFile != null;
             boolean hasTextData = extractedDocText != null || extractedDataText != null;
 
-            if (message.isEmpty() && !hasMedia && !hasTextData)
-                return;
+            if (!ChatContext.hasText(message)) {
+                if (!hasMedia && !hasTextData) {
+                    if (!sessionManager.isTemporary() && selectedFormat == null && binding.etMessage.length() == 0)
+                        requestDictation();
+                    return;
+                }
+                message = "";
+            }
 
             if (!hasMedia && !hasTextData) {
                 if (containsLink(message)) {
-                    Toast.makeText(getContext(), getString(R.string.msg_use_link_option), Toast.LENGTH_LONG).show();
+                    CruxNotice.makeText(getContext(), getString(R.string.msg_use_link_option), Toast.LENGTH_LONG).show();
                     return;
                 }
             }
-            isLinkRequest = false;
-            handleSendLogic(message);
+            send(message, false);
         });
 
-        binding.menuGallery.setOnClickListener(v -> {
-            hideAttachmentMenu();
-            textDocPermission.checkPermissionsAndOpenGallery();
-        });
-
-        binding.menuDocument.setOnClickListener(v -> {
-            hideAttachmentMenu();
-            docPermission.checkPermissionsAndOpenPicker();
-        });
-
-        binding.menuAudio.setOnClickListener(v -> {
-            hideAttachmentMenu();
-            audioPermission.checkPermissionsAndOpenPicker();
-        });
-
-        binding.menuData.setOnClickListener(v -> {
-            hideAttachmentMenu();
-            dataPermission.checkPermissionsAndOpenPicker();
-        });
-
-        binding.menuCamera.setOnClickListener(v -> {
-            hideAttachmentMenu();
+        binding.menuGallery.setOnClickListener(v -> checkPickerCredits(false,
+                () -> textDocPermission.checkPermissionsAndOpenGallery()));
+        binding.menuDocument.setOnClickListener(v -> checkPickerCredits(false,
+                () -> docPermission.checkPermissionsAndOpenPicker()));
+        binding.menuAudio.setOnClickListener(v -> checkPickerCredits(true, () ->
+                prompt(R.string.menu_audio, R.string.crux_attachment_audio_help, android.R.string.ok,
+                        () -> audioPermission.checkPermissionsAndOpenPicker())));
+        binding.menuData.setOnClickListener(v -> checkPickerCredits(false,
+                () -> dataPermission.checkPermissionsAndOpenPicker()));
+        binding.menuCamera.setOnClickListener(v -> checkPickerCredits(false, () -> {
             if (androidx.core.content.ContextCompat.checkSelfPermission(
                     requireContext(), android.Manifest.permission.CAMERA)
                     == android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -432,29 +792,44 @@ public class TextDoc extends Fragment {
             } else {
                 cameraPermissionLauncher.launch(android.Manifest.permission.CAMERA);
             }
-        });
+        }));
 
         binding.menuLink.setOnClickListener(v -> {
             hideAttachmentMenu();
             showLinkBottomSheet();
         });
 
-        binding.btnNewChat.setOnClickListener(v -> startNewChatInternal());
+        binding.btnRetryChat.setOnClickListener(v -> {
+            ChatDelivery delivery = sessionManager.delivery(currentChatId);
+            if (historyLoadFailed) loadOldMessages(currentChatId);
+            else if (delivery != null) delivery.retry();
+        });
+        binding.typingDots.setOnClickListener(v -> sessionManager.cancelOrDismiss(currentChatId));
+        binding.typingDots.setContentDescription(getString(R.string.status_typing) + ", " + getString(R.string.action_cancel));
+        binding.btnCancelChat.setOnClickListener(v -> sessionManager.cancelOrDismiss(currentChatId));
+        binding.btnJumpToLatest.setOnClickListener(v -> scrollToBottom());
+        binding.btnOlderMessages.setOnClickListener(v -> loadOlderMessages());
+        binding.etMessage.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NONE);
+        binding.etMessage.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+            public void onTextChanged(CharSequence text, int start, int before, int count) {
+                binding.chatInputCount.setVisibility(text.length() >= ChatContext.MAX_INPUT - 250
+                        ? View.VISIBLE : View.GONE);
+                binding.chatInputCount.setText(getString(R.string.crux_chat_input_count,
+                        text.length(), ChatContext.MAX_INPUT));
+            }
+            public void afterTextChanged(android.text.Editable text) {
+                updateChatTemplates();
+            }
+        });
 
-        binding.chipCanDo.setOnClickListener(v -> {
-            hideAttachmentMenu();
-            if (!isLoading)
-                handleSendLogic(getString(R.string.msg_prompt_capabilities));
-        });
-        binding.chipImage.setOnClickListener(v -> {
-            hideAttachmentMenu();
-            if (!isLoading)
-                handleSendLogic(getString(R.string.msg_prompt_audio));
-        });
-        binding.chipPDF.setOnClickListener(v -> {
-            hideAttachmentMenu();
-            if (!isLoading)
-                handleSendLogic(getString(R.string.msg_prompt_website));
+        binding.btnNewChat.setOnClickListener(v -> {
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (lastNewChat != 0 && now - lastNewChat < 500 && adapter.getItemCount() == 0
+                    && binding.etMessage.length() == 0 && !savedChatLoading && !historyLoadFailed) return;
+            lastNewChat = now;
+            startNewChatInternal();
+            notifyChat(R.string.new_chat);
         });
 
         binding.etMessage.setOnClickListener(v -> hideAttachmentMenu());
@@ -468,163 +843,173 @@ public class TextDoc extends Fragment {
     private void openCamera() {
         if (!isAdded()) return;
 
-        ContentValues values = new ContentValues();
-        values.put(MediaStore.Images.Media.DISPLAY_NAME, "crux_" + System.currentTimeMillis() + ".jpg");
-        values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Crux AI");
-        }
-        currentPhotoUri = requireContext().getContentResolver()
-                .insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
-
-        if (currentPhotoUri == null) {
-            Toast.makeText(getContext(), getString(R.string.msg_camera_error), Toast.LENGTH_SHORT).show();
+        File file;
+        try {
+            File directory = new File(requireContext().getCacheDir(), "chat-attachments");
+            if (!directory.isDirectory() && !directory.mkdirs() && !directory.isDirectory()) {
+                throw new java.io.IOException("Camera cache unavailable.");
+            }
+            file = File.createTempFile("crux-camera-", ".jpg", directory);
+        } catch (java.io.IOException | RuntimeException unavailable) {
+            CruxNotice.makeText(getContext(), getString(R.string.msg_camera_error), Toast.LENGTH_SHORT).show();
             return;
         }
 
-        // Save URI to SharedPreferences in case of Activity recreation
-        if (getContext() != null) {
-            getContext().getSharedPreferences("CameraPrefs", Context.MODE_PRIVATE)
-                    .edit()
-                    .putString("currentPhotoUri", currentPhotoUri.toString())
-                    .apply();
+        Uri target;
+        try {
+            target = FileProvider.getUriForFile(requireContext(),
+                    BuildConfig.APPLICATION_ID + ".fileprovider", file);
+        } catch (RuntimeException unavailable) {
+            AttachmentInput.delete(file);
+            CruxNotice.makeText(getContext(), getString(R.string.msg_camera_error), Toast.LENGTH_SHORT).show();
+            return;
         }
+
+        // Store only the app-private path; the FileProvider URI is recreated after recreation.
+        getContext().getSharedPreferences("CameraPrefs", Context.MODE_PRIVATE)
+                .edit()
+                .putString("currentPhotoPath", file.getAbsolutePath())
+                .apply();
 
         try {
-            cameraLauncher.launch(currentPhotoUri);
+            cameraLauncher.launch(target);
         } catch (Exception e) {
-            requireContext().getContentResolver().delete(currentPhotoUri, null, null);
-            clearStoredPhotoUri();
-            Toast.makeText(getContext(), getString(R.string.msg_camera_error), Toast.LENGTH_SHORT).show();
+            AttachmentInput.delete(file);
+            clearStoredCameraFile();
+            CruxNotice.makeText(getContext(), getString(R.string.msg_camera_error), Toast.LENGTH_SHORT).show();
         }
     }
 
-    private Uri restoreCurrentPhotoUri() {
-        if (currentPhotoUri != null) return currentPhotoUri;
+    @Nullable
+    private File restoreCameraFile() {
         if (!isAdded()) return null;
-        String stored = requireContext().getSharedPreferences("CameraPrefs", Context.MODE_PRIVATE)
-                .getString("currentPhotoUri", null);
-        return stored == null ? null : Uri.parse(stored);
+        String path = requireContext().getSharedPreferences("CameraPrefs", Context.MODE_PRIVATE)
+                .getString("currentPhotoPath", null);
+        if (path == null || path.isEmpty()) return null;
+        File file = new File(path);
+        // Never open or delete a path that escaped the app-private attachment cache or does not
+        // carry the camera prefix this screen creates.
+        if (!file.getName().startsWith("crux-camera-")
+                || !AttachmentInput.isOwnedCacheFile(requireContext(), file)) {
+            return null;
+        }
+        if (file.isFile()) return file;
+        AttachmentInput.delete(file);
+        return null;
     }
 
-    private void clearStoredPhotoUri() {
-        currentPhotoUri = null;
-        if (isAdded()) {
-            requireContext().getSharedPreferences("CameraPrefs", Context.MODE_PRIVATE)
-                    .edit()
-                    .remove("currentPhotoUri")
-                    .apply();
-        }
+    private void clearStoredCameraFile() {
+        if (!isAdded()) return;
+        requireContext().getSharedPreferences("CameraPrefs", Context.MODE_PRIVATE)
+                .edit()
+                .remove("currentPhotoPath")
+                .apply();
     }
 
     private void showLinkBottomSheet() {
+        String chat = currentChatId;
         LinkBottomSheetFragment bottomSheet = new LinkBottomSheetFragment();
         bottomSheet.setListener(url -> {
-            isLinkRequest = true;
-            handleSendLogic(url);
+            if (binding != null && !isLoading && Objects.equals(chat, currentChatId)) {
+                send(url, true);
+            }
         });
         bottomSheet.show(getParentFragmentManager(), "LinkBottomSheet");
     }
 
-    private void handleSendLogic(String messageText) {
-        String tempMsgId = String.valueOf(System.currentTimeMillis());
-        MessageModel userMessage;
+    private void sendTemplate(@androidx.annotation.StringRes int prompt) {
+        if (binding == null || !binding.chatTemplates.isShown() || isLoading) return;
+        hideAttachmentMenu();
+        hideKeyboard();
+        send(getString(prompt), false);
+    }
 
-        if (messageText.toLowerCase().contains("youtube.com") || messageText.toLowerCase().contains("youtu.be")) {
-            Toast.makeText(getContext(), getString(R.string.msg_youtube_error), Toast.LENGTH_LONG).show();
-            setLoadingState(false);
+    private void updateChatTemplates() {
+        boolean available = !sessionManager.isTemporary() && !isLoading && selectedFormat == null
+                && !ChatContext.hasText(binding.etMessage.getText().toString());
+        boolean audioShortcut = available && binding.etMessage.length() == 0;
+        if (dictation == null || !dictation.active()) {
+            binding.btnSend.setImageResource(audioShortcut ? R.drawable.crux_wave : R.drawable.crux_icon_arrow_up);
+            binding.btnSend.setContentDescription(getString(audioShortcut ? R.string.crux_dictate : R.string.crux_send_message));
+        }
+        int visibility = available ? View.VISIBLE : View.GONE;
+        binding.conversationArt.setVisibility(visibility);
+        if (binding.chatTemplates.getVisibility() != visibility) {
+            binding.chatTemplates.setVisibility(visibility);
+        }
+    }
+
+    private void send(String text, boolean link) {
+        FirebaseUser owner = FirebaseAuth.getInstance().getCurrentUser();
+        if (binding == null || isLoading || mediaJob != null || currentChatId == null) return;
+        if (dictation != null && dictation.active()) dictation.finish();
+        if (!Objects.equals(currentChatId, sessionManager.getActiveChatId())) return;
+        if (owner == null || owner != screenOwner) {
+            CruxNotice.makeText(requireContext(), R.string.error_auth, Toast.LENGTH_SHORT).show();
             return;
         }
-
-        if (selectedImageBytes != null) {
-            userMessage = new MessageModel(tempMsgId, "user", messageText, "IMAGE", Timestamp.now());
-            userMessage.setImage(selectedImageBytes);
-        } else if (selectedMediaUri != null && "AUDIO".equals(selectedMediaType)) {
-            String fName = (selectedFileName != null) ? selectedFileName : "Audio";
-            String finalContent = messageText.isEmpty() ? fName : messageText + "\n" + fName;
-            userMessage = new MessageModel(tempMsgId, "user", finalContent, "AUDIO", Timestamp.now());
-            userMessage.setFileName(selectedFileName);
-        } else if (selectedMediaUri != null && "DOC".equals(selectedMediaType)) {
-            String fName = (selectedFileName != null) ? selectedFileName : "Document";
-            String finalContent = messageText.isEmpty() ? fName : messageText + "\n" + fName;
-            userMessage = new MessageModel(tempMsgId, "user", finalContent, "DOC", Timestamp.now());
-            userMessage.setFileName(selectedFileName);
-        } else if (extractedDocText != null) {
-            String fName = (selectedFileName != null) ? selectedFileName : "Word Document";
-            String displayContent = messageText.isEmpty() ? fName : messageText + "\n" + fName;
-            userMessage = new MessageModel(tempMsgId, "user", displayContent, "DOC", Timestamp.now());
-        } else if (extractedDataText != null) {
-            String fName = (selectedFileName != null) ? selectedFileName : "Data File";
-            String displayContent = messageText.isEmpty() ? fName : messageText + "\n" + fName;
-            userMessage = new MessageModel(tempMsgId, "user", displayContent, "DOC", Timestamp.now());
-        } else {
-            userMessage = new MessageModel(tempMsgId, "user", messageText, "TEXT", Timestamp.now());
+        String type = link ? "LINK" : selectedImageBytes != null ? "IMAGE"
+                : selectedFile != null ? selectedMediaType
+                : extractedDocText != null || extractedDataText != null ? "DOC" : "TEXT";
+        if (sessionManager.isTemporary() && !"TEXT".equals(type)) return;
+        String content = selectedFileName == null || link || "IMAGE".equals(type) ? text
+                : text.isEmpty() ? selectedFileName : text + "\n" + selectedFileName;
+        MessageModel message = new MessageModel(UUID.randomUUID().toString(), "user", content, type, Timestamp.now());
+        if (!link && selectedFormat != null) {
+            message.setFileName(selectedFileName);
+            message.setMediaSize(selectedFileSize);
+            message.setMediaMime(selectedFormat.mime);
+            message.setImage(selectedImageBytes);
         }
-
-        adapter.addMessage(userMessage);
-        sessionManager.addMessage(userMessage);
-        updateEmptyState();
-        scrollToBottom();
-        setLoadingState(true);
-        sessionManager.setAILoading(true); // AI loading starts now!
-
-        // 🔥 YENİ: Anında typing balonunu ekle (Böylece Storage upload süresi boyunca da görünür)
-        MessageModel loadingMsg = new MessageModel("loading", "model", "...", "TEXT", Timestamp.now());
-        adapter.addMessage(loadingMsg);
-        scrollToBottom();
-
-        binding.etMessage.setHint(getString(R.string.hint_type_message));
-        binding.etMessage.setText("");
-
-        if (selectedImageBytes != null) {
-            final byte[] media = selectedImageBytes;
-            selectedImageBytes = null;
-            checkLimitAndUpload(userMessage, media, "IMAGE");
-        } else if (selectedMediaUri != null && "AUDIO".equals(selectedMediaType)) {
-            Uri mediaUri = selectedMediaUri;
-            long mediaSize = selectedMediaSize;
-            selectedMediaUri = null;
-            selectedMediaType = null;
-            selectedMediaSize = -1L;
-            selectedFileName = null;
-            checkLimitAndUpload(userMessage, mediaUri, mediaSize, "AUDIO");
-        } else if (selectedMediaUri != null && "DOC".equals(selectedMediaType)) {
-            Uri mediaUri = selectedMediaUri;
-            long mediaSize = selectedMediaSize;
-            selectedMediaUri = null;
-            selectedMediaType = null;
-            selectedMediaSize = -1L;
-            selectedFileName = null;
-            checkLimitAndUpload(userMessage, mediaUri, mediaSize, "DOC");
-        } else if (extractedDocText != null) {
-            String fullPrompt = getString(R.string.msg_docx_prompt) + extractedDocText + "\n\nUser: " + messageText;
-            extractedDocText = null;
-            selectedFileName = null;
-            checkLimitAndSendExtractedText(userMessage, fullPrompt);
-        } else if (extractedDataText != null) {
-            String fullPrompt = getString(R.string.msg_data_prompt) + extractedDataText + "\n\nUSER QUESTION: "
-                    + messageText;
-            extractedDataText = null;
-            selectedFileName = null;
-            checkLimitAndSendExtractedText(userMessage, fullPrompt);
-        } else {
-            if (isLinkRequest) {
-                dbManager.checkImageLimit(new FirebaseDBManager.LimitCallback() {
-                    @Override
-                    public void onSuccess() {
-                        processWebLink(userMessage);
-                        isLinkRequest = false;
-                    }
-
-                    @Override
-                    public void onLimitReached(String message) {
-                        handleQuotaError(message);
-                    }
-                });
-            } else {
-                sendMessageToGeminiInternal(userMessage, 0L, "TEXT", false, null);
+        String prompt = text;
+        if (link) {
+            String origin = com.furkanfidanoglu.cruxaisummarize.util.helpers.WebScraper.origin(okhttp3.HttpUrl.get(text));
+            message.setContent(origin);
+            message.setContextText("[LINK] " + origin);
+        } else if (!"TEXT".equals(type)) {
+            message.setContextText(ChatContext.clip(ChatContext.historyText(message), ChatContext.MAX_HISTORY_TEXT));
+            String source = extractedDocText != null ? extractedDocText : extractedDataText;
+            if (source != null) {
+                message.setDocumentText(source);
+                int prefix = extractedDocText != null ? R.string.msg_docx_prompt : R.string.msg_data_prompt;
+                prompt = ChatContext.prompt(getString(prefix), source, "\n\n" + text);
             }
         }
+        java.util.List<ChatDelivery.Part> batch = new java.util.ArrayList<>();
+        if (!link && !previousFiles.isEmpty()) {
+            batch.addAll(previousFiles);
+            batch.add(selection());
+            long now = System.currentTimeMillis();
+            for (int i = 0; i < batch.size(); i++) {
+                MessageModel item = batch.get(i).item;
+                item.setTimestamp(new Timestamp(new java.util.Date(now - batch.size() + i)));
+                if (i == 0) {
+                    String name = "IMAGE".equals(item.getType()) ? "" : item.getFileName();
+                    item.setContent(text.isEmpty() ? name : name.isEmpty() ? text : text + "\n" + name);
+                }
+                item.setContextText(ChatContext.clip(ChatContext.historyText(item), ChatContext.MAX_HISTORY_TEXT));
+            }
+            message = batch.get(0).item;
+            prompt = text;
+        }
+        boolean single = !link && batch.isEmpty();
+        ChatDelivery delivery = new ChatDelivery(requireContext(), owner, currentChatId, !currentChatSaved,
+                message, sessionManager.getActiveMessages(), prompt,
+                link ? getString(R.string.msg_web_prompt) : null,
+                single ? selectedFile : null, single ? selectedFormat : null);
+        if (!batch.isEmpty()) delivery.setBatch(batch);
+        if (!sessionManager.register(delivery)) {
+            CruxNotice.makeText(requireContext(), R.string.system_busy, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!link) {
+            previousFiles.clear();
+            selectedFile = null;
+            resetMediaSelections();
+            binding.etMessage.setText("");
+        }
+        scrollToBottom();
+        delivery.start();
     }
 
     private boolean containsLink(String text) {
@@ -657,388 +1042,210 @@ public class TextDoc extends Fragment {
                 lower.contains(".tr");
     }
 
-    private String readDocxFile(Context context, Uri uri) {
-        try (InputStream inputStream = context.getContentResolver().openInputStream(uri);
-                XWPFDocument document = inputStream == null ? null : new XWPFDocument(inputStream)) {
-            if (document == null) return null;
-            StringBuilder sb = new StringBuilder();
-            for (XWPFParagraph para : document.getParagraphs()) {
-                sb.append(para.getText()).append("\n");
-            }
-            return sb.toString();
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private String readCsvFile(Context context, Uri uri) {
-        try (InputStream inputStream = context.getContentResolver().openInputStream(uri);
-                BufferedReader reader = inputStream == null ? null : new BufferedReader(
-                        new InputStreamReader(inputStream, StandardCharsets.UTF_8))) {
-            if (reader == null) return null;
-            StringBuilder sb = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                sb.append(line).append("\n");
-            }
-            return sb.toString();
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private String readExcelFile(Context context, Uri uri) {
-        try (InputStream inputStream = context.getContentResolver().openInputStream(uri);
-                Workbook workbook = inputStream == null ? null : new XSSFWorkbook(inputStream)) {
-            if (workbook == null) return null;
-            StringBuilder sb = new StringBuilder();
-            Sheet sheet = workbook.getSheetAt(0);
-            for (Row row : sheet) {
-                for (Cell cell : row) {
-                    sb.append(cell.toString()).append(" | ");
-                }
-                sb.append("\n");
-            }
-            return sb.toString();
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    // --- WEB SCRAPING GÜVENLİK AYARI ---
-    private void processWebLink(MessageModel userMessage) {
-        if (isAdded()) {
-            requireActivity().runOnUiThread(() -> {
-                MessageModel loadingMsg = new MessageModel("loading", "model", getString(R.string.msg_reading_web),
-                        "TEXT", Timestamp.now());
-                adapter.addMessage(loadingMsg);
-                scrollToBottom();
-            });
-        }
-
-        WebScraper.scrapeUrl(userMessage.getContent(), new WebScraper.ScrapeCallback() {
-            @Override
-            public void onSuccess(String cleanContent) {
-                typewriterHandler.post(() -> {
-                    if (isAdded()) {
-                        String promptPrefix = getString(R.string.msg_web_prompt);
-                        String finalPrompt = promptPrefix + userMessage.getContent() + "\n\nCONTENT:\n" + cleanContent;
-                        adapter.removeLoadingItem();
-                        sendMessageToGeminiInternal(userMessage, 0L, "LINK", true, finalPrompt);
-                    }
-                });
-            }
-
-            @Override
-            public void onError(String error) {
-                sessionManager.setAILoading(false);
-                typewriterHandler.post(() -> {
-                    if (isAdded()) {
-                        adapter.removeLoadingItem();
-                        setLoadingState(false);
-                        Toast.makeText(getContext(), getString(R.string.msg_web_error) + error, Toast.LENGTH_SHORT).show();
-                    }
-                });
-            }
-        });
-    }
-
-    private void checkLimitAndUpload(MessageModel userMessage, byte[] mediaBytes, String type) {
-        dbManager.checkImageLimit(new FirebaseDBManager.LimitCallback() {
-            @Override
-            public void onSuccess() {
-                typewriterHandler.post(() -> {
-                    if (isAdded()) {
-                        uploadMediaAndSend(userMessage, mediaBytes, type);
-                    }
-                });
-            }
-
-            @Override
-            public void onLimitReached(String message) {
-                typewriterHandler.post(() -> {
-                    if (isAdded()) {
-                        handleQuotaError(message);
-                    }
-                });
-            }
-        });
-    }
-
-    private void checkLimitAndSendExtractedText(MessageModel userMessage, String fullPrompt) {
-        dbManager.checkImageLimit(new FirebaseDBManager.LimitCallback() {
-            @Override
-            public void onSuccess() {
-                typewriterHandler.post(() -> {
-                    if (isAdded()) {
-                        sendMessageToGeminiInternal(userMessage, 0L, "TEXT", true, fullPrompt);
-                    }
-                });
-            }
-
-            @Override
-            public void onLimitReached(String message) {
-                typewriterHandler.post(() -> {
-                    if (isAdded()) {
-                        handleQuotaError(message);
-                    }
-                });
-            }
-        });
-    }
-
-    private void checkLimitAndUpload(MessageModel userMessage, Uri mediaUri, long mediaSize, String type) {
-        dbManager.checkImageLimit(new FirebaseDBManager.LimitCallback() {
-            @Override
-            public void onSuccess() {
-                typewriterHandler.post(() -> {
-                    if (isAdded()) uploadMediaAndSend(userMessage, mediaUri, mediaSize, type);
-                });
-            }
-
-            @Override
-            public void onLimitReached(String message) {
-                typewriterHandler.post(() -> {
-                    if (isAdded()) handleQuotaError(message);
-                });
-            }
-        });
-    }
-
-    // --- UPLOAD GÜVENLİK AYARI ---
-    private void uploadMediaAndSend(MessageModel userMessage, byte[] mediaBytes, String type) {
-        FirebaseDBManager.StorageCallback callback = new FirebaseDBManager.StorageCallback() {
-            @Override
-            public void onSuccess(String mediaUrl) {
-                // Upload biter bitmez kullanıcı çıksa bile modele URL'i yaz
-                if (type.equals("IMAGE"))
-                    userMessage.setImageUrl(mediaUrl);
-                else if (type.equals("AUDIO"))
-                    userMessage.setAudioUrl(mediaUrl);
-                else if (type.equals("DOC"))
-                    userMessage.setDocUrl(mediaUrl);
-
-                // Ve Gemini'yi tetikle (Burada isAdded() kontrolü YOK, arka planda da
-                // çalışmalı)
-                sendMessageToGeminiInternal(userMessage, mediaBytes.length, type, true, null);
-            }
-
-            @Override
-            public void onError(String error) {
-                typewriterHandler.post(() -> {
-                    if (isAdded()) {
-                        handleQuotaError(error);
-                    }
-                });
-            }
-        };
-
-        if (type.equals("IMAGE")) {
-            dbManager.uploadImageToStorage(mediaBytes, callback);
-        } else {
-            String ext = "bin";
-            if (userMessage.getFileName() != null && userMessage.getFileName().contains(".")) {
-                ext = userMessage.getFileName().substring(userMessage.getFileName().lastIndexOf(".") + 1);
-            } else if (type.equals("DOC"))
-                ext = "pdf";
-            else if (type.equals("AUDIO"))
-                ext = "mp3";
-
-            dbManager.uploadByteFileToStorage(mediaBytes, ext, callback);
-        }
-    }
-
-    private void uploadMediaAndSend(MessageModel userMessage, Uri mediaUri, long mediaSize, String type) {
-        String extension = extensionFor(userMessage.getFileName(), type);
-        dbManager.uploadUriFileToStorage(mediaUri, extension, new FirebaseDBManager.StorageCallback() {
-            @Override
-            public void onSuccess(String mediaUrl) {
-                if ("AUDIO".equals(type)) userMessage.setAudioUrl(mediaUrl);
-                else if ("DOC".equals(type)) userMessage.setDocUrl(mediaUrl);
-                sendMessageToGeminiInternal(userMessage, Math.max(0L, mediaSize), type, true, null);
-            }
-
-            @Override
-            public void onError(String error) {
-                typewriterHandler.post(() -> {
-                    if (isAdded()) handleQuotaError(error);
-                });
-            }
-        });
-    }
-
-    private String extensionFor(String fileName, String type) {
-        if (fileName != null && fileName.contains(".")) {
-            return fileName.substring(fileName.lastIndexOf('.') + 1);
-        }
-        return "DOC".equals(type) ? "pdf" : "mp3";
-    }
-
-    private void sendMessageToGeminiInternal(MessageModel userMessage, long mediaSize, String mediaType,
-            boolean consumeQuota, @Nullable String manualPrompt) {
-
-        if (isAdded() && binding != null) {
-            if (adapter.getItemCount() > 0 && !adapter.getLastItem().getId().equals("loading")) {
-                MessageModel loadingMsg = new MessageModel("loading", "model", "...", "TEXT", Timestamp.now());
-                adapter.addMessage(loadingMsg);
-                scrollToBottom();
-            }
-        }
-
-        final String chatIdSnapshot = currentChatId;
-
-        dbManager.saveMessage(chatIdSnapshot, userMessage);
-        dbManager.updateChatPreview(chatIdSnapshot, userMessage.getContent(), userMessage.getType(), Timestamp.now());
-
-        String contentToSend = (manualPrompt != null) ? manualPrompt : userMessage.getContent();
-
-        String mediaUrl = null;
-        if (mediaType != null) {
-            if ("IMAGE".equals(mediaType))
-                mediaUrl = userMessage.getImageUrl();
-            else if ("AUDIO".equals(mediaType))
-                mediaUrl = userMessage.getAudioUrl();
-            else if ("DOC".equals(mediaType))
-                mediaUrl = userMessage.getDocUrl();
-        }
-
-        sessionManager.setAILoading(true);
-
-        geminiClient.sendMessage(contentToSend, mediaUrl, mediaType, new GeminiClient.GeminiCallback() {
-            @Override
-            public void onSuccess(String response) {
-                // Her halükarda veriyi mutlaka kaydet (Arka planda da çalışmalı)
-                MessageModel botMessage = new MessageModel(String.valueOf(System.currentTimeMillis()), "model", response, "TEXT", Timestamp.now());
-                dbManager.saveMessage(chatIdSnapshot, botMessage);
-                dbManager.updateChatPreview(chatIdSnapshot, response, "TEXT", Timestamp.now());
-
-                if (consumeQuota) {
-                    long size = mediaSize > 0L ? mediaSize : contentToSend.length();
-                    dbManager.incrementUsage(mediaType, size);
-                }
-
-                // Sadece aktif sohbet bu istek yapıldığındaki sohbet ise UI ve Session'ı güncelle
-                if (chatIdSnapshot != null && chatIdSnapshot.equals(sessionManager.getActiveChatId())) {
-                    sessionManager.setAILoading(false);
-                    sessionManager.addMessage(botMessage);
-
-                    // Ön yüz: UI Güncellemesi
-                    SessionManager.ChatCallback cb = sessionManager.getChatCallback();
-                    if (cb != null) {
-                        cb.onSuccess(botMessage);
-                    }
-                }
-            }
-
-            @Override
-            public void onError(Throwable t) {
-                if (chatIdSnapshot != null && chatIdSnapshot.equals(sessionManager.getActiveChatId())) {
-                    sessionManager.setAILoading(false);
-
-                    SessionManager.ChatCallback cb = sessionManager.getChatCallback();
-                    if (cb != null) {
-                        cb.onError(t);
-                    }
-                }
-            }
-        });
-    }
-
-    private void handleQuotaError(String message) {
-        sessionManager.setAILoading(false);
-        if (!isAdded())
-            return;
-
-        if (adapter.getItemCount() > 0 && adapter.getLastItem().getId().equals("loading"))
-            adapter.removeLastItem();
-
-        if (adapter.getItemCount() > 0 && adapter.getLastItem().getRole().equals("user")) {
-            adapter.removeLastItem();
-            sessionManager.removeLastMessage();
-        }
-
-        updateEmptyState();
-        setLoadingState(false);
-        isLinkRequest = false;
-
-        if ("LIMIT_REACHED_FREE".equals(message)) {
-            Toast.makeText(getContext(), getString(R.string.limit_reached_msg_free), Toast.LENGTH_LONG).show();
-        } else if ("LIMIT_REACHED_PREMIUM".equals(message)) {
-            Toast.makeText(getContext(), getString(R.string.limit_reached_msg_premium), Toast.LENGTH_LONG).show();
-        } else {
-            Toast.makeText(getContext(), message, Toast.LENGTH_LONG).show();
-        }
-    }
 
     private void startNewChatInternal() {
-        if (!isAdded())
-            return;
-        Toast.makeText(getContext(), R.string.new_chat, Toast.LENGTH_SHORT).show();
-        adapter.clearMessages();
-        sessionManager.clearSession();
-        geminiClient.resetChat();
-        resetMediaSelections();
-        currentChatId = "chat_" + System.currentTimeMillis();
+        microphoneGranted = false;
+        microphoneChat = null;
+        if (dictation != null) dictation.cancel();
+        if (binding == null) return;
+        hideAttachmentMenu();
+        if (sessionManager.isTemporary()) {
+            releaseTemporaryProtection();
+            binding.btnAttach.setVisibility(View.VISIBLE);
+            binding.etMessage.setSaveEnabled(true);
+            binding.etMessage.setHint(R.string.hint_type_message);
+            binding.etMessage.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_AUTO);
+            binding.etMessage.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NONE);
+            binding.chatOpening.setText(R.string.crux_chat_headline);
+            binding.greeting.setText(R.string.crux_greeting);
+        }
+        lastExitPress = 0;
+        currentChatId = "chat_" + UUID.randomUUID();
+        currentChatSaved = false;
+        historyLoadFailed = false;
+        savedChatLoading = false;
+        loadingOlderMessages = false;
+        olderMessagesFailed = false;
+        loadVersion++;
+        isUserScrollingUp = false;
         sessionManager.setActiveChatId(currentChatId);
-        setLoadingState(false);
-        updateEmptyState();
-        if (getArguments() != null)
-            getArguments().remove("chatId");
+        sessionManager.mergeLoadedMessages(java.util.Collections.emptyList());
+        if (selectedFormat != null || mediaJob != null || !pendingFiles.isEmpty()) resetMediaSelections();
+        if (binding.etMessage.length() > 0) binding.etMessage.setText("");
+        if (getArguments() != null) getArguments().remove("chatId");
+        renderSession();
     }
 
-    private void restoreSessionToUI() {
-        List<MessageModel> msgs = sessionManager.getActiveMessages();
-        if (msgs != null && !msgs.isEmpty()) {
-            adapter.setMessages(msgs);
+    private void renderSession() {
+        if (binding == null) return;
+        ChatDelivery delivery = sessionManager.delivery(currentChatId);
+        List<MessageModel> messages = sessionManager.getActiveMessages();
+        if (!messages.isEmpty()) currentChatSaved = !sessionManager.isTemporary();
+        String firstPrompt = messages.stream().filter(message -> "user".equals(message.getRole()))
+                .map(message -> AttachmentFormat.safeDisplayText(message.getContent()).trim())
+                .filter(message -> !message.isEmpty()).findFirst().orElse("");
+        androidx.core.view.ViewCompat.setAccessibilityPaneTitle(binding.chatRecyclerView,
+                firstPrompt.isEmpty() ? null : ChatContext.clip(firstPrompt.replaceAll("\\s+", " "), 56));
+        if (delivery != null) {
+            messages.add(delivery.message);
+            messages.addAll(delivery.additionalMessages());
+            if (delivery.getReply() != null) messages.add(delivery.getReply());
         }
-        if (sessionManager.isAILoading()) {
-            setLoadingState(true);
-            if (adapter.getItemCount() == 0 || !"loading".equals(adapter.getLastItem().getId())) {
-                MessageModel loadingMsg = new MessageModel("loading", "model", "...", "TEXT", Timestamp.now());
-                adapter.addMessage(loadingMsg);
-            }
-        }
-        scrollToBottom();
+        boolean follow = !isUserScrollingUp;
+        adapter.setMessages(messages);
+        renderDeliveryStatus(delivery);
         updateEmptyState();
+        if (follow) scrollToBottom();
+        else updateJumpButton();
+    }
+
+    private void renderDeliveryStatus(ChatDelivery delivery) {
+        ChatDelivery.State state = delivery == null ? null : delivery.getState();
+        int progress = delivery == null ? -1 : delivery.getProgress();
+        boolean indeterminate = delivery != null && delivery.isProgressIndeterminate();
+        boolean waiting = savedChatLoading || state == ChatDelivery.State.PREPARING
+                || state == ChatDelivery.State.GENERATING || state == ChatDelivery.State.SAVING;
+        boolean determinate = progress >= 0 && !indeterminate;
+        boolean typing = state == ChatDelivery.State.GENERATING && !savedChatLoading && !historyLoadFailed;
+        binding.typingDots.setVisibility(typing ? View.VISIBLE : View.GONE);
+        boolean showProgress = waiting && !typing && state != ChatDelivery.State.SAVING && (determinate || android.animation.ValueAnimator.areAnimatorsEnabled());
+        binding.attachmentProgress.setVisibility(showProgress ? View.VISIBLE : View.GONE);
+        if (showProgress) {
+            binding.attachmentProgress.setIndeterminate(!determinate);
+            if (determinate) binding.attachmentProgress.setProgressCompat(progress, false);
+        }
+        boolean actionable = state == ChatDelivery.State.FAILED || state == ChatDelivery.State.SAVE_FAILED;
+        boolean running = state == ChatDelivery.State.PREPARING || state == ChatDelivery.State.GENERATING;
+        boolean canceled = state == ChatDelivery.State.CANCELED;
+        boolean error = actionable || historyLoadFailed;
+        binding.chatStatus.setBackgroundResource(error ? R.drawable.crux_message_error
+                : state == ChatDelivery.State.SAVING || canceled ? R.drawable.crux_message_status
+                : R.drawable.crux_message_loading);
+        binding.chatStatusText.setTextColor(androidx.core.content.ContextCompat.getColor(
+                requireContext(), error ? R.color.crux_danger : R.color.crux_text));
+        binding.chatStatusText.setCompoundDrawablesRelativeWithIntrinsicBounds(error
+                ? android.R.drawable.ic_dialog_alert : 0, 0, 0, 0);
+        binding.chatStatusText.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(
+                androidx.core.content.ContextCompat.getColor(requireContext(), R.color.crux_danger)));
+        if (state == ChatDelivery.State.SAVING) binding.chatStatus.setBackground(null);
+        binding.chatStatus.setVisibility(savedChatLoading || historyLoadFailed || (state != null && !typing) ? View.VISIBLE : View.GONE);
+        updateConnectionNotice();
+        binding.btnRetryChat.setVisibility(actionable || historyLoadFailed ? View.VISIBLE : View.GONE);
+        binding.btnCancelChat.setVisibility(running || actionable || canceled ? View.VISIBLE : View.GONE);
+        binding.btnCancelChat.setText(running ? R.string.action_cancel : R.string.crux_chat_dismiss);
+        int statusLabel = 0;
+        if (savedChatLoading) statusLabel = R.string.crux_history_loading;
+        else if (historyLoadFailed) statusLabel = R.string.crux_history_load_failed;
+        else if (canceled) statusLabel = R.string.crux_chat_canceled;
+        else if (state == ChatDelivery.State.PREPARING) statusLabel =
+                progress >= 0 ? R.string.crux_attachment_uploading : R.string.crux_chat_preparing;
+        else if (state == ChatDelivery.State.GENERATING) statusLabel = R.string.status_typing;
+        else if (state == ChatDelivery.State.SAVING) statusLabel = R.string.crux_chat_saving;
+        CharSequence statusText = actionable && !savedChatLoading && !historyLoadFailed
+                ? delivery.getError() : statusLabel == 0 ? "" : getText(statusLabel);
+        if (!android.text.TextUtils.equals(binding.chatStatusText.getText(), statusText)) {
+            binding.chatStatusText.setText(statusText);
+        }
+        setLoadingState(savedChatLoading || historyLoadFailed || delivery != null);
+        adapter.setPendingMessage(delivery == null ? null : delivery.message);
     }
 
     private void loadOldMessages(String chatId) {
-        setLoadingState(true);
-        adapter.clearMessages();
-        dbManager.getMessages(chatId, new FirebaseDBManager.MessagesCallback() {
-            @Override
-            public void onSuccess(List<MessageModel> messages) {
-                if (!isAdded())
-                    return;
-                sessionManager.setActiveChatId(chatId);
-                sessionManager.setActiveMessages(messages);
-                adapter.setMessages(messages);
-                geminiClient.loadHistory(messages);
-                scrollToBottom();
-                updateEmptyState();
-                setLoadingState(false);
+        int version = ++loadVersion;
+        FragmentTextDocBinding screen = binding;
+        FirebaseUser owner = FirebaseAuth.getInstance().getCurrentUser();
+        currentChatSaved = true;
+        sessionManager.markSavedChat();
+        savedChatLoading = true;
+        historyLoadFailed = false;
+        renderSession();
+        dbManager.getMessages(chatId, null, new FirebaseDBManager.MessagesCallback() {
+            private boolean current() {
+                return screen == binding && version == loadVersion && Objects.equals(chatId, currentChatId)
+                        && owner == FirebaseAuth.getInstance().getCurrentUser();
             }
 
-            @Override
-            public void onError(String error) {
-                if (!isAdded())
-                    return;
-                setLoadingState(false);
+            @Override public void onSuccess(List<MessageModel> messages, ConversationMemory memory, FirebaseDBManager.MessageCursor cursor) {
+                if (!current()) return;
+                sessionManager.setOlderMessagesCursor(cursor);
+                sessionManager.setMemory(memory);
+                sessionManager.mergeLoadedMessages(messages);
+                savedChatLoading = false;
+                renderSession();
+            }
+
+            @Override public void onError(String error) {
+                if (!current()) return;
+                savedChatLoading = false;
+                historyLoadFailed = true;
+                renderSession();
+            }
+        });
+    }
+
+    private void loadOlderMessages() {
+        if (binding == null || loadingOlderMessages || savedChatLoading || historyLoadFailed) return;
+        FirebaseDBManager.MessageCursor cursor = sessionManager.getOlderMessagesCursor();
+        if (cursor == null) return;
+        FragmentTextDocBinding screen = binding;
+        FirebaseUser owner = FirebaseAuth.getInstance().getCurrentUser();
+        String chatId = currentChatId;
+        int version = loadVersion;
+        loadingOlderMessages = true;
+        olderMessagesFailed = false;
+        updateJumpButton();
+
+        dbManager.getMessages(chatId, cursor, new FirebaseDBManager.MessagesCallback() {
+            private boolean current() {
+                return screen == binding && version == loadVersion && Objects.equals(chatId, currentChatId)
+                        && owner == FirebaseAuth.getInstance().getCurrentUser();
+            }
+
+            @Override public void onSuccess(List<MessageModel> messages, ConversationMemory memory, FirebaseDBManager.MessageCursor next) {
+                if (!current()) return;
+                loadingOlderMessages = false;
+                LinearLayoutManager layout = (LinearLayoutManager) screen.chatRecyclerView.getLayoutManager();
+                int first = layout.findFirstVisibleItemPosition();
+                View anchor = layout.findViewByPosition(first);
+                int y = anchor == null ? 0 : layout.getDecoratedTop(anchor) - screen.chatRecyclerView.getPaddingTop();
+                int previous = sessionManager.getActiveMessages().size();
+                boolean keepPosition = first != androidx.recyclerview.widget.RecyclerView.NO_POSITION;
+                sessionManager.setOlderMessagesCursor(next);
+                sessionManager.mergeLoadedMessages(messages);
+                if (keepPosition) isUserScrollingUp = true;
+                renderSession();
+                if (keepPosition) {
+                    layout.scrollToPositionWithOffset(first + sessionManager.getActiveMessages().size() - previous, y);
+                }
+            }
+
+            @Override public void onError(String error) {
+                if (!current()) return;
+                loadingOlderMessages = false;
+                olderMessagesFailed = true;
+                updateJumpButton();
             }
         });
     }
 
     private void resetMediaSelections() {
+        pendingFiles.clear();
+        for (ChatDelivery.Part part : previousFiles) part.release();
+        previousFiles.clear();
         selectedImageBytes = null;
-        selectedMediaUri = null;
+        cancelPendingMediaTask();
+        AttachmentInput.delete(selectedFile);
+        selectedFile = null;
+        selectedFormat = null;
+        selectedFileSize = 0;
         selectedMediaType = null;
-        selectedMediaSize = -1L;
         selectedFileName = null;
         extractedDocText = null;
         extractedDataText = null;
-        isLinkRequest = false;
+        mediaVersion++;
         if (binding != null) {
-            binding.etMessage.setHint(getString(R.string.hint_type_message));
+            binding.etMessage.setHint(sessionManager.isTemporary() ? R.string.crux_temporary : R.string.hint_type_message);
+            renderAttachment();
         }
     }
 
@@ -1051,20 +1258,61 @@ public class TextDoc extends Fragment {
             showAttachmentMenu();
     }
 
+    private CruxSheet activeSheet;
+
+    private void prompt(int title, int message, int action, Runnable confirm) {
+        if (activeSheet != null) activeSheet.dismiss();
+        var sheet = new CruxSheet(requireContext(), title, action);
+        activeSheet = sheet;
+        sheet.add(sheet.text(message, 16, false), 16);
+        sheet.setOnDismissListener(d -> { if (activeSheet == sheet) activeSheet = null; });
+        sheet.present(confirm);
+    }
+
     private void showAttachmentMenu() {
         if (binding == null)
             return;
-        hideKeyboard();
+        if (binding.etMessage.hasFocus()) {
+            hideKeyboard();
+            binding.etMessage.clearFocus();
+        }
         binding.layoutAttachments.setVisibility(View.VISIBLE);
+        binding.btnAttach.setImageResource(R.drawable.crux_chevron_down);
+        binding.btnAttach.setContentDescription(getString(R.string.crux_close));
+        var menu = binding.layoutAttachments;
+        int available = binding.getRoot().getHeight();
+        int cap = Math.max(dpToPx(96), available * 45 / 100);
+        int width = binding.bottomInputLayout.getWidth();
+        if (width > 0) {
+            menu.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(cap, View.MeasureSpec.AT_MOST));
+            menu.getLayoutParams().height = menu.getMeasuredHeight();
+        }
+        menu.scrollTo(0, 0);
+    }
+
+    public boolean dismissAttachmentsOutside(float x, float y) {
+        if (binding == null || !binding.layoutAttachments.isShown()) return false;
+        var rect = new android.graphics.Rect();
+        for (View target : new View[]{binding.layoutAttachments, binding.btnAttach}) {
+            if (target.getGlobalVisibleRect(rect) && rect.contains((int) x, (int) y)) return false;
+        }
+        hideAttachmentMenu();
+        return true;
     }
 
     private void hideAttachmentMenu() {
+        ++pickerRequest;
+        checkingCredits = false;
+        if (binding != null) binding.creditProgress.setVisibility(View.GONE);
         if (binding == null || binding.layoutAttachments.getVisibility() != View.VISIBLE)
             return;
 
+        binding.creditNotice.setVisibility(View.GONE);
         binding.layoutAttachments.setVisibility(View.GONE);
 
-        binding.btnAttach.setRotation(0f);
+        binding.btnAttach.setImageResource(R.drawable.crux_paperclip);
+        binding.btnAttach.setContentDescription(getString(R.string.crux_attach_file));
     }
 
     private void hideKeyboard() {
@@ -1081,138 +1329,155 @@ public class TextDoc extends Fragment {
         if (binding == null)
             return;
         this.isLoading = loading;
-        binding.btnSend.setEnabled(!loading);
-        binding.btnAttach.setEnabled(!loading);
-        binding.btnAttach.setAlpha(loading ? 0.5f : 1.0f);
-        binding.btnSend.setAlpha(loading ? 0.5f : 1.0f);
+        updateChatTemplates();
+        binding.btnSend.setEnabled(!loading && mediaJob == null);
+        binding.btnAttach.setEnabled(!loading && mediaJob == null);
     }
 
     private void scrollToBottom() {
         isUserScrollingUp = false;
+        updateJumpButton();
         if (binding != null && adapter.getItemCount() > 0)
             binding.chatRecyclerView.scrollToPosition(adapter.getItemCount() - 1);
     }
 
-    private void scrollToBottomIfAtBottom() {
-        if (binding == null || adapter.getItemCount() == 0 || isUserScrollingUp) return;
-        LinearLayoutManager lm = (LinearLayoutManager) binding.chatRecyclerView.getLayoutManager();
-        if (lm != null) {
-            int lastVisible = lm.findLastVisibleItemPosition();
-            if (lastVisible >= adapter.getItemCount() - 2) {
-                binding.chatRecyclerView.scrollToPosition(adapter.getItemCount() - 1);
-            }
-        }
+    private void updateJumpButton() {
+        if (binding == null) return;
+        binding.btnJumpToLatest.setVisibility(
+                isUserScrollingUp && binding.chatRecyclerView.canScrollVertically(1) ? View.VISIBLE : View.GONE);
+        binding.btnOlderMessages.setVisibility(sessionManager.getOlderMessagesCursor() != null
+                && !savedChatLoading && !historyLoadFailed ? View.VISIBLE : View.GONE);
+        binding.btnOlderMessages.setEnabled(!loadingOlderMessages);
+        binding.btnOlderMessages.setText(loadingOlderMessages ? R.string.crux_history_loading
+                : olderMessagesFailed ? R.string.crux_chat_retry : R.string.crux_chat_older);
     }
 
     private void updateEmptyState() {
         if (binding == null)
             return;
-        if (adapter.getItemCount() == 0) {
-            binding.layoutEmptyState.setVisibility(View.VISIBLE);
-            binding.chatRecyclerView.setVisibility(View.GONE);
-        } else {
-            binding.layoutEmptyState.setVisibility(View.GONE);
-            binding.chatRecyclerView.setVisibility(View.VISIBLE);
+        boolean empty = adapter.getItemCount() == 0 && !savedChatLoading && !historyLoadFailed;
+        binding.layoutEmptyState.setVisibility(empty ? View.VISIBLE : View.GONE);
+        binding.chatRecyclerView.setVisibility(empty ? View.GONE : View.VISIBLE);
+
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString("pickerChat", pickerChat);
+        state.putInt("pickerCredits", pickerCredits);
+        // A back-stack fragment can be saved before its view has been created.
+        if (sessionManager != null && !sessionManager.isTemporary() && currentChatId != null)
+            state.putString("composerChat", currentChatId);
+    }
+
+    @Override public void onViewStateRestored(@Nullable Bundle state) {
+        super.onViewStateRestored(state);
+        // Android restores EditText after onViewCreated, even if its conversation was deleted.
+        if (previousComposerChat != null && !previousComposerChat.equals(currentChatId)) {
+            binding.etMessage.setText("");
+            binding.etMessage.clearFocus();
+        }
+        previousComposerChat = null;
+    }
+
+    private void requestDictation() {
+        if (dictation == null || !isResumed() || isLoading || sessionManager.isTemporary()) return;
+        if (dictation.needsConsent()) {
+            var target = dictation;
+            prompt(R.string.crux_dictate, R.string.crux_speech_notice, R.string.crux_allow_speech, () -> {
+                        if (target != dictation || !isResumed() || sessionManager.isTemporary()) return;
+                        target.allowProvider();
+                        requestDictation();
+                    });
+        } else if (dictation.available()) {
+            microphoneChat = currentChatId;
+            microphonePermission.launch(android.Manifest.permission.RECORD_AUDIO);
         }
     }
 
-    private void startTypewriterEffect(MessageModel botMessage, String fullText) {
-        if (!isAdded() || binding == null) return;
+    private void startGrantedDictation() {
+        if (!microphoneGranted || !isResumed()) return;
+        microphoneGranted = false;
+        String requested = microphoneChat;
+        microphoneChat = null;
+        if (requested != null && requested.equals(currentChatId) && dictation != null
+                && !sessionManager.isTemporary() && !isLoading && selectedFormat == null
+                && binding.etMessage.length() == 0) dictation.start();
+    }
 
-        final String[] tokens = fullText.split("(?<=\\s)|(?=\\s)");
-        final int tokenCount = tokens.length;
-        if (tokenCount == 0) {
-            botMessage.setContent(fullText);
-            adapter.addMessage(botMessage);
-            setLoadingState(false);
-            return;
-        }
+    @Override public void onResume() {
+        super.onResume();
+        startGrantedDictation();
+    }
 
-        // Set active typewriter state for fragment lifecycle protection/restoration
-        activeTypewriterMessage = botMessage;
-        activeTypewriterFullText = fullText;
-
-        // Dynamic tokens per tick targeting ~3.0s total time for an ultra-premium, readable flow
-        final int tickDelay = 45; // ms
-        final int tokensPerTick = Math.max(1, tokenCount / 70);
-
-        int initialLimit = Math.min(tokensPerTick, tokenCount);
-        StringBuilder initialText = new StringBuilder();
-        for (int i = 0; i < initialLimit; i++) {
-            initialText.append(tokens[i]);
-        }
-
-        botMessage.setContent(initialText.toString());
-        adapter.addMessage(botMessage);
-        scrollToBottom();
-        setLoadingState(false);
-
-        if (activeTypewriterRunnable != null) {
-            typewriterHandler.removeCallbacks(activeTypewriterRunnable);
-        }
-
-        activeTypewriterRunnable = new Runnable() {
-            private int currentTokenIndex = initialLimit;
-            private final StringBuilder currentText = new StringBuilder(initialText.toString());
-
-            @Override
-            public void run() {
-                if (!isAdded() || binding == null) {
-                    activeTypewriterRunnable = null;
-                    return;
-                }
-
-                if (currentTokenIndex < tokenCount) {
-                    int limit = Math.min(currentTokenIndex + tokensPerTick, tokenCount);
-                    for (int i = currentTokenIndex; i < limit; i++) {
-                        currentText.append(tokens[i]);
-                    }
-                    currentTokenIndex = limit;
-
-                    botMessage.setContent(currentText.toString());
-
-                    int pos = adapter.getItemCount() - 1;
-                    if (pos >= 0) {
-                        adapter.notifyItemChanged(pos, "typing");
-                    }
-                    scrollToBottomIfAtBottom();
-
-                    typewriterHandler.postDelayed(this, tickDelay);
-                } else {
-                    botMessage.setContent(fullText);
-                    int pos = adapter.getItemCount() - 1;
-                    if (pos >= 0) {
-                        adapter.notifyItemChanged(pos);
-                    }
-                    activeTypewriterRunnable = null;
-                    activeTypewriterMessage = null;
-                    activeTypewriterFullText = null;
-                }
+    @Override public void onStart() {
+        super.onStart();
+        connectivity = requireContext().getSystemService(ConnectivityManager.class);
+        if (connectivity == null) return;
+        connectionCallback = new ConnectivityManager.NetworkCallback() {
+            private void changed() {
+                if (connectionCallback != this) return;
+                connectionHandler.removeCallbacks(showConnectionState);
+                connectionHandler.postDelayed(showConnectionState, CONNECTION_SETTLE_MS);
+            }
+            @Override public void onAvailable(@NonNull Network network) { changed(); }
+            @Override public void onLost(@NonNull Network network) { changed(); }
+            @Override public void onCapabilitiesChanged(@NonNull Network network, @NonNull NetworkCapabilities caps) {
+                changed();
             }
         };
+        try {
+            connectivity.registerDefaultNetworkCallback(connectionCallback, connectionHandler);
+            connectionHandler.postDelayed(showConnectionState, CONNECTION_SETTLE_MS);
+        } catch (SecurityException | IllegalStateException unavailable) {
+            connectionCallback = null;
+        }
+    }
 
-        typewriterHandler.postDelayed(activeTypewriterRunnable, tickDelay);
+    private void updateConnectionNotice() {
+        if (binding != null) {
+            binding.connectionNotice.setVisibility(offline && binding.chatStatus.getVisibility() != View.VISIBLE
+                    ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    @Override
+    public void onStop() {
+        microphoneGranted = false;
+        microphoneChat = null;
+        if (dictation != null) dictation.cancel();
+        lastExitPress = 0;
+        if (binding != null && sessionManager.isTemporary()
+                && java.util.Objects.equals(currentChatId, sessionManager.getActiveChatId())) startNewChatInternal();
+        if (connectionCallback != null) connectivity.unregisterNetworkCallback(connectionCallback);
+        connectionCallback = null;
+        connectionHandler.removeCallbacks(showConnectionState);
+        connectivity = null;
+        super.onStop();
+        if (adapter != null) adapter.stopPlayback();
     }
 
     @Override
     public void onDestroyView() {
-        super.onDestroyView();
-        if (typewriterHandler != null && activeTypewriterRunnable != null) {
-            typewriterHandler.removeCallbacks(activeTypewriterRunnable);
-            activeTypewriterRunnable = null;
-        }
-        if (activeTypewriterMessage != null && activeTypewriterFullText != null) {
-            activeTypewriterMessage.setContent(activeTypewriterFullText);
-            activeTypewriterMessage = null;
-            activeTypewriterFullText = null;
-        }
-        if (sessionManager != null) {
-            sessionManager.setChatCallback(null);
-        }
-        if (mediaExecutor != null) {
-            mediaExecutor.shutdownNow();
-            mediaExecutor = null;
-        }
+        ++pickerRequest;
+        checkingCredits = false;
+        if (activeSheet != null) activeSheet.dismiss();
+        activeSheet = null;
+        releaseTemporaryProtection();
+        if (dictation != null) dictation.cancel();
+        dictation = null;
+        sessionManager.clearListener(chatListener);
+        adapter.setOnReplyGrowth(null);
+        binding.chatRecyclerView.setAdapter(null);
+        resetMediaSelections();
+        mediaExecutor.shutdownNow();
+        mediaExecutor = null;
+        loadVersion++;
+        mediaVersion++;
         binding = null;
+        loadingOlderMessages = false;
+        olderMessagesFailed = false;
+        super.onDestroyView();
     }
 }

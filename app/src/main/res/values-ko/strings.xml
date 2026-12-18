@@ -1,7 +1,7 @@
 <resources>
     <string name="toast_maintenance">완벽한 경험을 위해 잠시 점검 중입니다. ✨</string>
 
-    <string name="nav_chat">포커스</string>
+    <string name="nav_chat">채팅</string>
     <string name="nav_history">기록</string>
     <string name="nav_profile">프로필</string>
     <string name="title_history">채팅 기록</string>
@@ -17,10 +17,10 @@
     <string name="bottom_history">기록</string>
     <string name="bottom_profile">프로필</string>
 
-    <string name="auth_title_signup">계정 생성</string>
-    <string name="auth_subtitle_signup">CruxAI를 시작하려면 가입하세요</string>
+    <string name="auth_title_signup">계정 만들기</string>
+    <string name="auth_subtitle_signup">요약을 저장하고 다시 확인하세요.</string>
     <string name="auth_title_login">로그인</string>
-    <string name="auth_subtitle_login">다시 오신 것을 환영합니다!</string>
+    <string name="auth_subtitle_login">저장한 대화를 확인하세요.</string>
     <string name="hint_email">이메일 주소</string>
     <string name="hint_password">비밀번호</string>
     <string name="hint_confirm_password">비밀번호 확인</string>
@@ -72,9 +72,9 @@
     <string name="error_media">파일을 처리하는 중 오류가 발생했습니다.</string>
     <string name="error_initializing">시스템 준비 중입니다. 잠시만 기다려주세요... 🤖</string>
 
-    <string name="msg_prompt_capabilities">안녕하세요! 당신의 기능에 대해 간단히 설명해 주세요.</string>
-    <string name="msg_prompt_audio">오디오 녹음을 분석하고 요약할 수 있나요?</string>
-    <string name="msg_prompt_website">웹사이트를 어떻게 읽고 요약하나요?</string>
+    <string name="msg_prompt_capabilities">어떤 내용을 요약할 수 있나요? 예시 세 가지를 알려 주세요.</string>
+    <string name="msg_prompt_audio">녹음에서 요약과 할 일 목록을 어떻게 만들 수 있나요?</string>
+    <string name="msg_prompt_website">기사의 핵심 내용을 어떻게 뽑을 수 있나요?</string>
     <string name="msg_docx_prompt">Word 문서(.docx)의 내용을 보냅니다. 요약하거나 관련 질문에 답해 주세요.\n\n문서 내용:\n</string>
     <string name="msg_data_prompt">데이터셋(CSV/Excel)을 보냅니다. 분석해 주세요.\n\n데이터셋 시작:\n</string>
     <string name="msg_web_prompt">웹 기사/사이트의 내용입니다. 포괄적으로 요약해 주세요.\n\nURL: </string>

@@ -16,7 +16,14 @@ import java.io.InputStream;
 
 /** Memory-bounded image decoding for camera and Photo Picker content URIs. */
 public final class ImageUtil {
-    private static final int MAX_DIMENSION = 2048;
+    /** Longest edge of the JPEG that is uploaded or kept in memory. */
+    static final int MAX_DIMENSION = 2048;
+    public static final int PROFILE_EDGE = 256;
+    private static final long MAX_SOURCE_BYTES = AttachmentInput.MAX_IMAGE_SOURCE_BYTES;
+    /**
+     * Quality chosen for legibility of photographed documents. The 2048 px ceiling keeps the
+     * resulting JPEG well below the 10 MiB upload limit even at this quality.
+     */
     private static final int COMPRESSION_QUALITY = 84;
 
     private ImageUtil() {}
@@ -27,34 +34,46 @@ public final class ImageUtil {
      */
     @Nullable
     public static byte[] processImage(@NonNull Context context, @NonNull Uri uri) {
+        return processImage(context, uri, MAX_DIMENSION, MAX_SOURCE_BYTES);
+    }
+
+    @Nullable
+    public static byte[] processProfileImage(@NonNull Context context, @NonNull Uri uri) {
+        return processImage(context, uri, PROFILE_EDGE, 12L * 1024 * 1024);
+    }
+
+    private static byte[] processImage(Context context, Uri uri, int edge, long sourceLimit) {
         Bitmap decoded = null;
         Bitmap oriented = null;
+        java.io.File file = null;
 
         try {
+            java.io.File directory = new java.io.File(context.getCacheDir(), "chat-attachments");
+            if (!directory.isDirectory() && !directory.mkdirs() && !directory.isDirectory()) return null;
+            file = java.io.File.createTempFile("crux-", ".image", directory);
+            try (InputStream stream = context.getContentResolver().openInputStream(uri);
+                 java.io.OutputStream output = new java.io.FileOutputStream(file)) {
+                if (stream == null) return null;
+                AttachmentInput.copyBounded(stream, output, sourceLimit);
+            }
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
-            try (InputStream stream = context.getContentResolver().openInputStream(uri)) {
-                if (stream == null) return null;
-                BitmapFactory.decodeStream(stream, null, bounds);
-            }
+            BitmapFactory.decodeFile(file.getPath(), bounds);
 
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outMimeType == null
+                    || !bounds.outMimeType.startsWith("image/") || Thread.currentThread().isInterrupted()) return null;
 
             BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inSampleSize = calculateInSampleSize(bounds, MAX_DIMENSION, MAX_DIMENSION);
-            options.inPreferredConfig = Bitmap.Config.RGB_565;
-            options.inDither = true;
+            options.inSampleSize = calculateInSampleSize(bounds, edge, edge);
+            options.inPreferredConfig = Bitmap.Config.ARGB_8888;
 
-            try (InputStream stream = context.getContentResolver().openInputStream(uri)) {
-                if (stream == null) return null;
-                decoded = BitmapFactory.decodeStream(stream, null, options);
-            }
-            if (decoded == null) return null;
+            decoded = BitmapFactory.decodeFile(file.getPath(), options);
+            if (decoded == null || Thread.currentThread().isInterrupted()) return null;
 
-            int orientation = readOrientation(context, uri);
-            oriented = applyOrientation(decoded, orientation);
+            int orientation = readOrientation(file);
+            oriented = scaleAndOrient(decoded, orientation, edge);
 
-            try (ByteArrayOutputStream output = new ByteArrayOutputStream(512 * 1024)) {
+            try (ByteArrayOutputStream output = new ByteArrayOutputStream(edge <= PROFILE_EDGE ? 16 * 1024 : 512 * 1024)) {
                 if (!oriented.compress(Bitmap.CompressFormat.JPEG, COMPRESSION_QUALITY, output)) {
                     return null;
                 }
@@ -63,14 +82,14 @@ public final class ImageUtil {
         } catch (IOException | RuntimeException | OutOfMemoryError ignored) {
             return null;
         } finally {
+            if (file != null) file.delete();
             if (oriented != null && oriented != decoded && !oriented.isRecycled()) oriented.recycle();
             if (decoded != null && !decoded.isRecycled()) decoded.recycle();
         }
     }
 
-    private static int readOrientation(Context context, Uri uri) {
-        try (InputStream stream = context.getContentResolver().openInputStream(uri)) {
-            if (stream == null) return ExifInterface.ORIENTATION_NORMAL;
+    private static int readOrientation(java.io.File file) {
+        try (InputStream stream = new java.io.FileInputStream(file)) {
             ExifInterface exif = new ExifInterface(stream);
             return exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
         } catch (IOException | RuntimeException ignored) {
@@ -78,7 +97,7 @@ public final class ImageUtil {
         }
     }
 
-    private static Bitmap applyOrientation(Bitmap bitmap, int orientation) {
+    private static Bitmap scaleAndOrient(Bitmap bitmap, int orientation, int edge) {
         Matrix matrix = new Matrix();
         switch (orientation) {
             case ExifInterface.ORIENTATION_FLIP_HORIZONTAL:
@@ -105,22 +124,22 @@ public final class ImageUtil {
                 matrix.setRotate(-90f);
                 break;
             default:
-                return bitmap;
+                break;
         }
 
-        try {
-            return Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
-        } catch (RuntimeException | OutOfMemoryError ignored) {
-            return bitmap;
-        }
+        float scale = Math.min(1f, edge / (float) Math.max(bitmap.getWidth(), bitmap.getHeight()));
+        if (scale != 1f) matrix.postScale(scale, scale);
+        return matrix.isIdentity() ? bitmap
+                : Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
     }
 
     static int calculateInSampleSize(BitmapFactory.Options options, int requiredWidth, int requiredHeight) {
         int sampleSize = 1;
         int width = options.outWidth;
         int height = options.outHeight;
-        while ((width / (sampleSize * 2)) >= requiredWidth
-                || (height / (sampleSize * 2)) >= requiredHeight) {
+        // Select a power of two first, then scale exactly once with the orientation matrix.
+        while (width / sampleSize > requiredWidth * 3 / 2
+                || height / sampleSize > requiredHeight * 3 / 2) {
             sampleSize *= 2;
         }
         return sampleSize;

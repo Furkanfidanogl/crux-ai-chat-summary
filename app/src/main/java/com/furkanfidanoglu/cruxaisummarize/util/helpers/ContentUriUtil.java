@@ -12,6 +12,11 @@ import androidx.annotation.NonNull;
 public final class ContentUriUtil {
     private ContentUriUtil() {}
 
+    /**
+     * Reads the display name and size without trusting either value. Providers frequently return
+     * {@code null}, {@code 0} or {@link AssetFileDescriptor#UNKNOWN_LENGTH} for sizes; callers must
+     * treat any negative result as "unknown" and rely on the byte-bounded staging copy instead.
+     */
     @NonNull
     public static Metadata getMetadata(@NonNull Context context, @NonNull Uri uri) {
         String name = uri.getLastPathSegment();
@@ -26,23 +31,31 @@ public final class ContentUriUtil {
             if (cursor != null && cursor.moveToFirst()) {
                 int nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
                 int sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE);
-                if (nameIndex >= 0 && !cursor.isNull(nameIndex)) name = cursor.getString(nameIndex);
+                if (nameIndex >= 0 && !cursor.isNull(nameIndex)) {
+                    String provided = cursor.getString(nameIndex);
+                    if (provided != null && !provided.trim().isEmpty()) name = provided;
+                }
                 if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex);
             }
         } catch (RuntimeException ignored) {
-            // Some document providers do not expose metadata. Bounded consumers still validate input.
+            // Some document providers do not expose metadata. Bounded consumers still validate.
         }
 
-        if (size < 0L) {
+        if (size <= 0L) {
             try (AssetFileDescriptor descriptor = context.getContentResolver()
                     .openAssetFileDescriptor(uri, "r")) {
-                if (descriptor != null) size = descriptor.getLength();
+                if (descriptor != null && descriptor.getLength() > 0L) size = descriptor.getLength();
             } catch (Exception ignored) {
                 size = -1L;
             }
         }
 
-        if (name == null || name.trim().isEmpty()) name = "attachment";
+        // Zero, negative and null all mean "unknown". A provider that reports a wrong positive
+        // size is still advisory: the bounded staging copy decides how many bytes actually exist.
+        if (size <= 0L) size = -1L;
+
+        name = AttachmentFormat.safeName(name);
+        if (name.isEmpty()) name = "attachment";
         return new Metadata(name, size);
     }
 

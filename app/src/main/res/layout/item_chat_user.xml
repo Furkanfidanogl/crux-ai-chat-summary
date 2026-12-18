@@ -15,7 +15,7 @@
         android:layout_marginEnd="16dp"
         android:layout_marginStart="60dp"
         app:cardBackgroundColor="#00000000"
-        app:cardCornerRadius="16dp"
+        app:cardCornerRadius="@dimen/crux_radius_bubble"
         app:cardElevation="0dp"
         app:strokeWidth="0dp"
         app:layout_constraintEnd_toEndOf="parent"
@@ -27,6 +27,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:adjustViewBounds="true"
+            android:maxWidth="220dp"
+            android:maxHeight="180dp"
             android:scaleType="centerCrop"
             android:visibility="gone"
 
@@ -47,17 +49,18 @@
         android:layout_marginEnd="16dp"
         android:layout_marginTop="4dp"
 
-        app:cardBackgroundColor="#4F46E5"
-        app:cardCornerRadius="18dp"
-        app:cardElevation="2dp"
+        app:cardBackgroundColor="@color/crux_message_bubble"
+        app:cardCornerRadius="@dimen/crux_radius_bubble"
+        app:cardElevation="0dp"
         app:strokeWidth="0dp"
 
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toBottomOf="@id/cardImageContainer"
-        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintHorizontal_bias="1.0"
 
         app:layout_constrainedWidth="true"
+        app:layout_constraintStart_toStartOf="parent"
+        android:layout_marginStart="92dp"
         app:layout_constraintWidth_max="320dp">
 
         <TextView
@@ -65,16 +68,28 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:fontFamily="sans-serif"
+            android:textColorHighlight="@color/crux_selection"
             android:lineSpacingExtra="3dp"
             android:paddingStart="12dp"
             android:paddingTop="10dp"
             android:paddingEnd="12dp"
             android:paddingBottom="10dp"
-            android:textColor="#FFFFFF"
-            android:textSize="15sp"
+            android:textColor="@color/crux_text"
+            android:textSize="@dimen/crux_chat_user_message_size"
             android:textIsSelectable="true"
             tools:text="Resme bakıp yorumlar mısın?" />
 
     </com.google.android.material.card.MaterialCardView>
 
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/audioPlayback"
+        style="@style/CruxAction"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="16dp"
+        android:text="@string/crux_audio_play"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/cardMessageContainer"
+        app:layout_constraintBottom_toBottomOf="parent" />
 </androidx.constraintlayout.widget.ConstraintLayout>

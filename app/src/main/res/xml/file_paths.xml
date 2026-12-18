@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Only the app-private attachment cache is exposed to the camera app. User gallery files are
+  never shared or deleted by Crux; captures are deleted after a bounded processing step.
+-->
+<paths>
+    <cache-path name="attachment_cache" path="chat-attachments/" />
+</paths>

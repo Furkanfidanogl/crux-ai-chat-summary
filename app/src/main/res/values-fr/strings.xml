@@ -1,7 +1,7 @@
 <resources>
     <string name="toast_maintenance">Brève maintenance pour une expérience parfaite. ✨</string>
 
-    <string name="nav_chat">Focus</string>
+    <string name="nav_chat">Discussion</string>
     <string name="nav_history">Historique</string>
     <string name="nav_profile">Profil</string>
     <string name="title_history">Historique du chat</string>
@@ -18,9 +18,9 @@
     <string name="bottom_profile">Profil</string>
 
     <string name="auth_title_signup">Créer un compte</string>
-    <string name="auth_subtitle_signup">Inscrivez-vous pour démarrer avec CruxAI</string>
-    <string name="auth_title_login">Connexion</string>
-    <string name="auth_subtitle_login">Heureux de vous revoir !</string>
+    <string name="auth_subtitle_signup">Enregistre et retrouve tes résumés.</string>
+    <string name="auth_title_login">Se connecter</string>
+    <string name="auth_subtitle_login">Retrouve tes conversations enregistrées.</string>
     <string name="hint_email">Adresse e-mail</string>
     <string name="hint_password">Mot de passe</string>
     <string name="hint_confirm_password">Confirmer le mot de passe</string>
@@ -72,9 +72,9 @@
     <string name="error_media">Une erreur est survenue lors du traitement du fichier.</string>
     <string name="error_initializing">Initialisation du système, veuillez patienter... 🤖</string>
 
-    <string name="msg_prompt_capabilities">Bonjour ! Dites-moi brièvement quelles sont vos capacités.</string>
-    <string name="msg_prompt_audio">Pouvez-vous analyser et résumer des enregistrements audio ?</string>
-    <string name="msg_prompt_website">Comment lisez-vous et résumez-vous les sites web ?</string>
+    <string name="msg_prompt_capabilities">Que peux-tu résumer pour moi ? Donne trois exemples.</string>
+    <string name="msg_prompt_audio">Comment tirer un résumé et des actions à faire d’un enregistrement ?</string>
+    <string name="msg_prompt_website">Comment extraire les points clés d’un article ?</string>
     <string name="msg_docx_prompt">Je vous envoie le contenu d\'un document Word (.docx). Veuillez le résumer ou répondre aux questions.\n\nCONTENU DU DOCUMENT :\n</string>
     <string name="msg_data_prompt">Je vous envoie un jeu de données (CSV/Excel). Veuillez l\'analyser.\n\nDÉBUT DU DATASET :\n</string>
     <string name="msg_web_prompt">Voici le contenu d\'un article/site web. Résumez-le de manière exhaustive.\n\nURL : </string>

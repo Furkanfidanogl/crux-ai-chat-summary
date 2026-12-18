@@ -1,19 +1,14 @@
 package com.furkanfidanoglu.cruxaisummarize.permission;
 
 import android.net.Uri;
-import android.widget.Toast;
-
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.fragment.app.Fragment;
 
-import com.furkanfidanoglu.cruxaisummarize.R;
 import com.furkanfidanoglu.cruxaisummarize.util.helpers.ContentUriUtil;
 
 /** Selects CSV/Excel data without materializing the complete file on the main thread. */
 public final class DataPermission {
-    private static final long MAX_FILE_SIZE = 512L * 1024L;
-
     public interface DataCallback {
         void onDataSelected(Uri uri, String fileName, long fileSize);
     }
@@ -26,14 +21,15 @@ public final class DataPermission {
         this.fragment = fragment;
         this.callback = callback;
         dataPickerLauncher = fragment.registerForActivityResult(
-                new ActivityResultContracts.OpenDocument(),
-                this::handleSelection);
+                new ActivityResultContracts.OpenMultipleDocuments(),
+                files -> files.forEach(this::handleSelection));
     }
 
     public void checkPermissionsAndOpenPicker() {
         dataPickerLauncher.launch(new String[]{
-                "text/comma-separated-values",
                 "text/csv",
+                "text/comma-separated-values",
+                "text/plain",
                 "application/vnd.ms-excel",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         });
@@ -42,11 +38,10 @@ public final class DataPermission {
     private void handleSelection(Uri uri) {
         if (uri == null || !fragment.isAdded()) return;
 
+        // Provider size is advisory only. A wrong high value must not reject a valid file, and a
+        // wrong low value must not let an oversized stream through. The staged copy enforces the
+        // real byte ceiling and reports a localized error when it is exceeded.
         ContentUriUtil.Metadata metadata = ContentUriUtil.getMetadata(fragment.requireContext(), uri);
-        if (metadata.size > MAX_FILE_SIZE) {
-            Toast.makeText(fragment.requireContext(), R.string.msg_dataset_large, Toast.LENGTH_SHORT).show();
-            return;
-        }
         if (callback != null) {
             callback.onDataSelected(uri, metadata.displayName, metadata.size);
         }

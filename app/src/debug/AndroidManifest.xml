@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:networkSecurityConfig="@xml/crux_debug_network_security">
+        <provider android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="${applicationId}.firebaseinitprovider"
+            android:enabled="false" />
+        <provider
+            android:name="com.furkanfidanoglu.cruxaisummarize.SyntheticAttachmentProvider"
+            android:authorities="com.furkanfidanoglu.cruxaisummarize.test.attachments"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

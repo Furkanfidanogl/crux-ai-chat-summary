@@ -2,11 +2,11 @@
 <set xmlns:android="http://schemas.android.com/apk/res/android"
     android:interpolator="@android:anim/accelerate_interpolator">
     <translate
-        android:duration="350"
+        android:duration="@integer/crux_panel_motion"
         android:fromYDelta="0%"
         android:toYDelta="100%" />
     <alpha
-        android:duration="350"
+        android:duration="@integer/crux_panel_motion"
         android:fromAlpha="1.0"
         android:toAlpha="0.0" />
 </set>

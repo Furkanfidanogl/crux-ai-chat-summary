@@ -37,13 +37,50 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.ViewHold
         this.longListener = longListener;
     }
 
-    public void setList(List<MessageModel> list) {
-        this.list = list;
-        notifyDataSetChanged();
+    public void setList(List<MessageModel> items) {
+        List<MessageModel> previous = list;
+        List<MessageModel> next = new ArrayList<>(items);
+        androidx.recyclerview.widget.DiffUtil.DiffResult diff =
+                androidx.recyclerview.widget.DiffUtil.calculateDiff(new androidx.recyclerview.widget.DiffUtil.Callback() {
+                    @Override public int getOldListSize() { return previous.size(); }
+                    @Override public int getNewListSize() { return next.size(); }
+                    @Override public boolean areItemsTheSame(int oldPosition, int newPosition) {
+                        return java.util.Objects.equals(previous.get(oldPosition).getId(), next.get(newPosition).getId());
+                    }
+                    @Override public boolean areContentsTheSame(int oldPosition, int newPosition) {
+                        MessageModel before = previous.get(oldPosition);
+                        MessageModel after = next.get(newPosition);
+                        return java.util.Objects.equals(before.getContent(), after.getContent())
+                                && java.util.Objects.equals(before.getType(), after.getType())
+                                && java.util.Objects.equals(before.getTimestamp(), after.getTimestamp());
+                    }
+                }, false);
+        list = next;
+        diff.dispatchUpdatesTo(this);
+    }
+
+    public void appendPage(List<MessageModel> page) {
+        List<MessageModel> combined = new ArrayList<>(list);
+        java.util.Set<String> known = new java.util.HashSet<>();
+        for (MessageModel item : combined) known.add(item.getId());
+        for (MessageModel item : page) {
+            if (known.add(item.getId())) combined.add(item);
+        }
+        setList(combined);
+    }
+
+    public void showSaved(MessageModel preview) {
+        List<MessageModel> next = new ArrayList<>(list);
+        next.removeIf(row -> preview.getId().equals(row.getId()));
+        next.add(0, preview);
+        setList(next);
     }
 
     public void removeItem(MessageModel item) {
-        int position = list.indexOf(item);
+        int position = -1;
+        for (int i = 0; i < list.size(); i++) {
+            if (item.getId().equals(list.get(i).getId())) { position = i; break; }
+        }
         if (position != -1) {
             list.remove(position);
             notifyItemRemoved(position);
@@ -116,7 +153,9 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.ViewHold
 
         private String formatTimestamp(Timestamp timestamp) {
             Date date = timestamp.toDate();
-            SimpleDateFormat sdf = new SimpleDateFormat("dd MMM", Locale.getDefault());
+            Locale locale = itemView.getResources().getConfiguration().getLocales().get(0);
+            String pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "MMMd");
+            SimpleDateFormat sdf = new SimpleDateFormat(pattern, locale);
             return sdf.format(date);
         }
     }
