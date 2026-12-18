@@ -94,6 +94,7 @@
                             android:fontFamily="@font/crux_display" />
                         <TextView
                             android:id="@+id/tvPrice"
+                            android:visibility="gone"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
@@ -163,6 +164,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnUpgrade"
+                        android:visibility="gone"
                         style="@style/CruxAction"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"

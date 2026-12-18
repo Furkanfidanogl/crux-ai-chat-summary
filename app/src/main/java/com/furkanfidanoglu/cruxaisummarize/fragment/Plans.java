@@ -42,6 +42,8 @@ public class Plans extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         FragmentPlansBinding screen = binding;
+        usage = null;
+        priceReady = false;
         billingManager = BillingManager.getInstance(requireContext());
         billingCallback = new BillingManager.BillingCallback() {
             @Override
@@ -193,10 +195,11 @@ public class Plans extends Fragment {
     }
 
     private void renderControls() {
-        boolean premium = usage != null && usage.premium;
-        binding.btnUpgrade.setEnabled(!checkAccount && !billingBusy && priceReady && usage != null && !premium);
-        binding.btnUpgrade.setVisibility(premium ? View.GONE : View.VISIBLE);
-        binding.tvPrice.setVisibility(premium ? View.GONE : View.VISIBLE);
+        // Unknown or failed entitlement checks must never advertise a purchase.
+        boolean offer = usage != null && !usage.premium && !checkAccount;
+        binding.btnUpgrade.setEnabled(offer && !billingBusy && priceReady);
+        binding.btnUpgrade.setVisibility(offer ? View.VISIBLE : View.GONE);
+        binding.tvPrice.setVisibility(offer ? View.VISIBLE : View.GONE);
         binding.btnRestore.setEnabled(!billingBusy);
     }
 
