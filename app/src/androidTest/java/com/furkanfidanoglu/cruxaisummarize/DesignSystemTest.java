@@ -42,7 +42,7 @@ public class DesignSystemTest {
                         base.createConfigurationContext(config), R.style.Theme_CruxAISummarize);
                 var adapter = new com.furkanfidanoglu.cruxaisummarize.adapter.ChatAdapter();
                 String raw = "Bu kareyi **kapakta kullan.** Kobalt mavisi sıcak fonda öne çıkıyor.\n\n"
-                        + "**Elde çek.** Alıcı kupanın boyunu görsün. `**kod**`";
+                        + "**Elde çek.** Alıcı kupanın boyunu görsün. `**kod**`\n### Öneriler";
                 adapter.setMessages(java.util.Collections.singletonList(
                         new MessageModel("test", "model", raw, "TEXT", null)));
                 var holder = adapter.onCreateViewHolder(new android.widget.FrameLayout(context), adapter.getItemViewType(0));
@@ -52,7 +52,7 @@ public class DesignSystemTest {
                 assertEquals(0, text.getSpans(0, text.length(), android.text.style.LineBackgroundSpan.class).length);
                 assertEquals(0, text.getSpans(0, text.length(), android.text.style.UnderlineSpan.class).length);
                 var marks = text.getSpans(0, text.length(), android.text.style.ForegroundColorSpan.class);
-                assertEquals(2, marks.length);
+                assertEquals(3, marks.length);
                 int ink = context.getColor(R.color.crux_accent);
                 for (var mark : marks) assertEquals(ink, mark.getForegroundColor());
                 assertEquals("kapakta kullan.", text.subSequence(text.getSpanStart(marks[0]),
@@ -60,6 +60,13 @@ public class DesignSystemTest {
                 assertTrue(ColorUtils.calculateContrast(ink, context.getColor(R.color.crux_surface)) >= 4.5);
             }
         });
+    }
+
+    @Test public void headingsKeepCodeHashtagsAndNestedEmphasis() {
+        String raw = "### **Özet** ve notlar ###\n# Başlık\n#etiket\n```\n### kod\n```\n2 # 3";
+        var formatted = com.furkanfidanoglu.cruxaisummarize.adapter.ChatAdapter.formatReply(raw);
+        assertEquals("Özet ve notlar\nBaşlık\n#etiket\n```\n### kod\n```\n2 # 3", formatted.toString());
+        assertTrue(formatted.getSpans(6, 8, android.text.style.StyleSpan.class).length > 0);
     }
 
     @Test public void boldReplyPreservesCodeAndUnmatchedMarkers() {
@@ -71,6 +78,42 @@ public class DesignSystemTest {
         assertEquals(android.graphics.Typeface.BOLD, spans[0].getStyle());
         assertEquals(0, formatted.getSpanStart(spans[0]));
         assertEquals(4, formatted.getSpanEnd(spans[0]));
+    }
+
+    @Test public void longReplyKeepsLayoutAndOnlyExposesVisibleLines() {
+        try (ActivityScenario<HomeActivity> screen = ActivityScenario.launch(HomeActivity.class)) {
+            screen.onActivity(activity -> {
+                var text = new com.furkanfidanoglu.cruxaisummarize.view.ReplyTextView(activity, null);
+                text.setTextIsSelectable(true);
+                text.setMovementMethod(null);
+                text.setText(android.text.TextUtils.join("", java.util.Collections.nCopies(80, "Merhaba dünya.\n")));
+                text.setEnabled(false);
+                text.revealTo(2);
+                int width = View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY);
+                text.measure(width, 0);
+                int first = text.getMeasuredHeight();
+                text.layout(0, 0, 960, first);
+                var original = text.getLayout();
+                var content = text.getText();
+                var surface = android.graphics.Bitmap.createBitmap(960, first, android.graphics.Bitmap.Config.ARGB_8888);
+                try {
+                    text.draw(new android.graphics.Canvas(surface));
+                    var before = surface.copy(surface.getConfig(), false);
+                    text.revealTo(7);
+                    assertFalse(text.isLayoutRequested());
+                    text.draw(new android.graphics.Canvas(surface));
+                    assertFalse(surface.sameAs(before));
+                    before.recycle();
+                    text.revealTo(20);
+                    assertTrue(text.isLayoutRequested());
+                    text.measure(width, 0);
+                    assertTrue(text.getMeasuredHeight() > first);
+                    assertSame(original, text.getLayout());
+                    assertSame(content, text.getText());
+                    assertEquals(0, text.getScrollY());
+                } finally { surface.recycle(); }
+            });
+        }
     }
 
     @Test public void freshReplyRevealsThenRebindsWithoutLosingText() throws Exception {
@@ -92,13 +135,15 @@ public class DesignSystemTest {
             SystemClock.sleep(300);
             screen.onActivity(activity -> {
                 var holder = ref.get();
-                TextView text = holder.itemView.findViewById(R.id.textBotMessage);
-                assertTrue(text.length() > 0 && text.length() < full.length());
+                var text = holder.itemView.<com.furkanfidanoglu.cruxaisummarize.view.ReplyTextView>findViewById(R.id.textBotMessage);
+                assertTrue(text.visibleLength() > 0 && text.visibleLength() < full.length());
+                assertEquals(full, text.getText().toString());
+                assertEquals(View.INVISIBLE, ((View) holder.itemView.findViewById(R.id.copyReply).getParent()).getVisibility());
                 assertEquals(full, model.getContent());
-                int count = text.length();
+                int count = text.visibleLength();
                 adapter.onViewRecycled(holder);
                 adapter.onBindViewHolder(holder, 0);
-                assertTrue(text.length() >= count);
+                assertTrue(text.visibleLength() >= count);
             });
             SystemClock.sleep(4000);
             screen.onActivity(activity -> assertEquals(full,
@@ -676,13 +721,9 @@ public class DesignSystemTest {
             waitForLayout();
             screen.onActivity(activity -> {
                 assertEquals(R.id.plans, navigation(activity).getCurrentDestination().getId());
-                View button = activity.findViewById(R.id.btnUpgrade);
-                androidx.core.widget.NestedScrollView panel = activity.findViewById(R.id.plansContentLayout);
-                Rect area = new Rect();
-                button.getDrawingRect(area);
-                panel.offsetDescendantRectToMyCoords(button, area);
-                panel.scrollTo(0, area.top);
-                assertVisible(activity, R.id.btnUpgrade);
+                // No authenticated quota has been returned for this screen.
+                assertEquals(View.GONE, activity.findViewById(R.id.btnUpgrade).getVisibility());
+                assertEquals(View.GONE, activity.findViewById(R.id.tvPrice).getVisibility());
             });
         } finally {
             InstrumentationRegistry.getInstrumentation().runOnMainSync(() ->

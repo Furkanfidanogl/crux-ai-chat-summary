@@ -538,11 +538,46 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             i += 2;
         }
         out.append(raw, from, raw.length());
-        return new android.text.SpannedString(out);
+        if (raw.indexOf('#') < 0) return new android.text.SpannedString(out);
+        android.text.SpannableStringBuilder result = new android.text.SpannableStringBuilder();
+        int fence = 0;
+        char marker = 0;
+        for (int line = 0; line < out.length();) {
+            int end = android.text.TextUtils.indexOf(out, '\n', line);
+            if (end < 0) end = out.length();
+            int first = line;
+            while (first < end && out.charAt(first) == ' ') first++;
+            int body = fence == 0 ? com.furkanfidanoglu.cruxaisummarize.data.model.ChatContext
+                    .headingStart(out, line, end) : line;
+            if (first < end && (out.charAt(first) == '`' || out.charAt(first) == '~')) {
+                int j = first;
+                while (j < end && out.charAt(j) == out.charAt(first)) j++;
+                if (fence == 0 && j - first >= 3) {
+                    fence = j - first;
+                    marker = out.charAt(first);
+                } else if (marker == out.charAt(first) && j - first >= fence) fence = 0;
+            }
+            int start = result.length();
+            result.append(out, body, end);
+            if (body > line) {
+                int stop = result.length();
+                while (stop > start && Character.isWhitespace(result.charAt(stop - 1))) stop--;
+                int closing = stop;
+                while (closing > start && result.charAt(closing - 1) == '#') closing--;
+                if (closing < stop && closing > start && Character.isWhitespace(result.charAt(closing - 1)))
+                    result.delete(closing - 1, result.length());
+                if (result.length() > start) result.setSpan(new android.text.style.StyleSpan(
+                        android.graphics.Typeface.BOLD), start, result.length(),
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            if (end < out.length()) result.append('\n');
+            line = end + 1;
+        }
+        return new android.text.SpannedString(result);
     }
 
     static class ModelViewHolder extends RecyclerView.ViewHolder {
-        private final TextView text;
+        private final com.furkanfidanoglu.cruxaisummarize.view.ReplyTextView text;
         private final TextView meta;
         private final View copy;
         private final View share;
@@ -582,7 +617,7 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 }
             }
             String content = formatted.toString();
-            reveal(message, formatted);
+
             boolean timestamp = message.getTimestamp() != null;
             meta.setVisibility(timestamp ? View.VISIBLE : View.GONE);
             if (timestamp) {
@@ -591,6 +626,7 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 String pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton);
                 meta.setText(new java.text.SimpleDateFormat(pattern, locale).format(message.getTimestamp().toDate()));
             }
+            reveal(message, formatted);
             copy.setOnClickListener(anchor -> copyReply(context, content));
             share.setOnClickListener(anchor -> openReplyIntent(context, shareReply(content)));
         }
@@ -639,19 +675,28 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             reveal.setDuration(duration - elapsed);
             reveal.setInterpolator(new android.view.animation.LinearInterpolator());
             text.setMovementMethod(null);
-            text.setText("");
+            text.setText(formatted);
+            text.setEnabled(false);
+            text.revealTo(0);
+            ((View) copy.getParent()).setVisibility(View.INVISIBLE);
+            if (meta.getVisibility() != View.GONE) meta.setVisibility(View.INVISIBLE);
             reveal.addUpdateListener(frame -> {
                 float fraction = (float) frame.getAnimatedValue();
                 int index = Arrays.binarySearch(beats, 0, size, (int) (weight * fraction));
                 if (index < 0) index = -index - 2;
                 int end = ends[Math.max(0, index)];
-                if (end == content.length() && end > text.length()) showComplete(formatted);
-                else if (end > text.length()) text.setText(formatted.subSequence(0, end));
+                if (text.visibleLength() >= end) return;
+                if (end == content.length()) showComplete(formatted);
+                else text.revealTo(end);
             });
             reveal.start();
         }
 
         private void showComplete(CharSequence content) {
+            text.revealTo(Integer.MAX_VALUE);
+            text.setEnabled(true);
+            ((View) copy.getParent()).setVisibility(View.VISIBLE);
+            if (meta.getVisibility() == View.INVISIBLE) meta.setVisibility(View.VISIBLE);
             var linked = new android.text.SpannableString(content);
             Linkify.addLinks(linked, STRICT_URL_PATTERN, "https://", null, SMART_URL_FILTER);
             Linkify.addLinks(linked, Patterns.EMAIL_ADDRESS, "mailto:");

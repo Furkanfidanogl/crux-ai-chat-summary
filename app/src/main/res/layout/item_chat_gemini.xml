@@ -10,7 +10,7 @@
     android:paddingEnd="20dp"
     android:paddingBottom="12dp">
 
-    <TextView
+    <com.furkanfidanoglu.cruxaisummarize.view.ReplyTextView
         android:id="@+id/textBotMessage"
         android:padding="12dp"
         android:background="@drawable/crux_answer"
