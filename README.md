@@ -2,10 +2,12 @@
 
 # Crux
 
-**Ask a question across photos, documents and recordings.**<br>
-Keep the sources and the conversation together on Android.
+**Compare up to three files in one conversation.**<br>
+Ask a question on Android, then reopen the source to check the answer.
 
-[Watch in Turkish](https://cruxai.netlify.app/demo/crux-tr.mp4) &nbsp; · &nbsp; [Watch in English](https://cruxai.netlify.app/demo/crux-en.mp4) &nbsp; · &nbsp; [Google Play](https://play.google.com/store/apps/details?id=com.furkanfidanoglu.cruxaisummarize)
+[Watch in Turkish](https://cruxai.netlify.app/demo/crux-tr.mp4) &nbsp; · &nbsp; [Watch in English](https://cruxai.netlify.app/demo/crux-en.mp4) &nbsp; · &nbsp; [Get it on Google Play](https://play.google.com/store/apps/details?id=com.furkanfidanoglu.cruxaisummarize)
+
+[Türkçe](#türkçe) · [English](#english) · [Project structure](#project-structure) · [Local setup](#local-setup) · [Security](#security)
 
 </div>
 
@@ -15,38 +17,41 @@ Keep the sources and the conversation together on Android.
 
 [42 saniyelik tanıtımı izle](https://cruxai.netlify.app/demo/crux-tr.mp4) · [Destek](https://cruxai.netlify.app/tr/support/) · [Gizlilik](https://cruxai.netlify.app/tr/privacy/)
 
-Bir satış raporunu, fiyat listesini ve raf fotoğrafını aynı mesaja ekle. **“Satışı en hızlı artan ürünlerden hangileri rafta yok?”** diye sor. Rakamları kontrol etmek için belgeleri sohbet geçmişinden yeniden açabilirsin.
+> **“Satışı en hızlı artan ürünlerden hangileri rafta görünmüyor?”**
 
-- Bir mesajda üç dosyaya kadar önizle, gönderirken yalnızca istediklerini tut.
-- Toplantı kaydından kararları, sorumluları ve teslim tarihlerini çıkar.
-- Bir yazının bağlantısını yapıştırıp kısa veya ayrıntılı bir özet seç.
-- Sorunu sesle yazdır, metni kontrol edip düzenle veya sil.
-- Geçici sohbet açtığında konuşma geçmişe eklenmez ve kişisel hafızan kullanılmaz.
+Satış raporunu, fiyat listesini ve raf fotoğrafını aynı mesaja ekle. Ardından **“Bunlardan hangileri 500 TL’nin altında?”** diye sor. Fiyatları kontrol etmek için sohbet geçmişinden listeyi yeniden aç.
+
+- **Dosyalar** · Bir mesaj için en fazla üç dosya seç. Göndermeden önce önizle ve istemediklerini çıkar.
+- **Ses** · Toplantı kaydından kararları ve teslim tarihlerini çıkar. Sorunu sesle yazdırıp göndermeden önce düzenleyebilirsin.
+- **Bağlantılar** · Bir yazının adresini yapıştır. Kısa özeti veya ayrıntılı anlatımı seç.
+- **Geçici sohbet** · Konuşma geçmişe eklenmez ve kişisel hafıza kullanılmaz. Mesajlar yanıt oluşturmak için sunucuda işlenir.
 
 ## English
 
 [Watch the 42-second demo](https://cruxai.netlify.app/demo/crux-en.mp4) · [Support](https://cruxai.netlify.app/en/support/) · [Privacy](https://cruxai.netlify.app/en/privacy/)
 
-Attach a sales report, a price sheet and a photo of a store display. Ask **“Which of our fastest-growing products are missing from the shelf?”** Reopen the original files from your chat history to check the figures.
+> **“Which of our fastest-growing products are missing from the shelf?”**
 
-- Preview up to three files per message and remove any you don’t need before sending.
-- Turn a meeting recording into a list of decisions, owners and deadlines.
-- Paste an article link and choose a short or detailed summary.
-- Dictate a question, review the transcript and edit or discard it.
-- Start a temporary chat to leave the conversation out of history and skip personal memory.
+Attach a sales report, a price list and a photo of the display. Follow up with **“Which of those cost less than ₺500?”** Reopen the price list from your chat history to check the numbers.
+
+- **Files** · Preview up to three attachments and remove any you don’t need before sending.
+- **Audio** · Pull decisions and deadlines from a meeting recording. Dictate a follow-up and edit the transcript before sending.
+- **Links** · Paste an article URL and choose a brief overview or a detailed summary.
+- **Temporary chat** · The conversation stays out of your history and skips personal memory. The server still processes your messages to respond.
 
 ---
 
-## Inside the project
+## Project structure
 
 | Directory | Responsibility |
 | --- | --- |
 | [Android](app/src/main) | Java, XML layouts and View Binding. Chat, document readers, dictation and account controls. |
 | [Server](functions) | Node.js 22 callable functions. Authenticated requests, file ownership, usage limits and subscription checks. |
+| [Unit tests](app/src/test) | Local checks for conversation data and message formatting. |
 | [Device tests](app/src/androidTest) | UI flows, synthetic attachments and speech-recognition scenarios. |
 | [Server tests](functions/test) | Request validation, retry behavior, subscription state and account deletion. |
 
-## Run locally
+## Local setup
 
 Use Android Studio with its bundled JDK, Android SDK 37 and Node.js 22. The minimum Android version is 8.0 (API 26).
 
@@ -69,6 +74,8 @@ firebase emulators:exec --config firebase.local.json --project demo-crux-p02 \
 
 The demo project uses synthetic data. Building a debug APK alone does not configure a live backend. Use a dedicated test device or emulator for instrumentation.
 
-## Privacy and credentials
+## Security
 
-Temporary chats still require server processing. Use sample files for testing. Keep signing keys, local configuration and production credentials outside version control. Server secrets belong in Secret Manager. Never put them in the Android package, a test fixture or a public issue.
+Use synthetic files and a separate development project for tests. Keep signing keys and local configuration outside version control. Store server credentials in Secret Manager. Never include them in the Android package, fixtures, logs or public issues.
+
+[Report a vulnerability privately](https://github.com/Furkanfidanogl/crux-ai-chat-summary/security/advisories/new). Include the affected version and steps to reproduce with sample data. Omit account identifiers, purchase receipts and private files.
