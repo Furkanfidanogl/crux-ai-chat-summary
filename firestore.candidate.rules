@@ -1,0 +1,58 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owns(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && !exists(/databases/$(database)/documents/cruxDeletions/$(uid));
+    }
+
+    function profileEmailMatches() {
+      return request.resource.data.email == request.auth.token.get('email', null);
+    }
+
+    function validNewProfile(uid) {
+      let profile = request.resource.data;
+      return profile.keys().hasOnly([
+        'uid', 'email', 'created_at', 'plan_type', 'premium_expiry_date',
+        'usage_date', 'daily_credits', 'total_saved_time', 'total_summaries'
+      ]) && profile.uid == uid && profileEmailMatches() && profile.created_at is timestamp
+        && profile.plan_type == 'free' && profile.premium_expiry_date == null
+        && profile.usage_date is string && profile.usage_date.size() <= 32
+        && profile.daily_credits == 0 && profile.total_saved_time == 0
+        && profile.total_summaries == 0;
+    }
+
+    match /users/{uid} {
+      allow read: if owns(uid);
+      allow create: if owns(uid) && validNewProfile(uid);
+      allow update: if owns(uid) && profileEmailMatches()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email']);
+
+      match /private/context {
+        allow get, delete: if owns(uid);
+        allow create, update: if owns(uid)
+          && request.resource.data.keys().hasOnly(['note'])
+          && request.resource.data.note is string
+          && request.resource.data.note.size() > 0
+          && request.resource.data.note.size() <= 1000;
+      }
+
+      match /private/avatar {
+        allow get, delete: if owns(uid);
+        allow create, update: if owns(uid)
+          && request.resource.data.keys().hasOnly(['jpeg'])
+          && request.resource.data.jpeg is bytes
+          && request.resource.data.jpeg.size() > 0
+          && request.resource.data.jpeg.size() <= 65536;
+      }
+
+      match /chats/{chatId} {
+        allow read, write: if owns(uid);
+        match /messages/{messageId} {
+          allow read, write: if owns(uid);
+        }
+      }
+    }
+  }
+}

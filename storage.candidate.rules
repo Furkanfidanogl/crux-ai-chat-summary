@@ -1,0 +1,32 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function owns(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && !firestore.exists(/databases/(default)/documents/cruxDeletions/$(uid));
+    }
+
+    match /uploads/{uid}/{legacyFile} {
+      allow get, delete: if owns(uid);
+    }
+
+    match /uploads/{uid}/{chat}/{file} {
+      allow get, delete: if owns(uid);
+      allow create, update: if owns(uid) && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.metadata.chatId == chat
+        && request.resource.metadata.messageId.matches('[a-f0-9-]{36}')
+        && file == request.resource.metadata.messageId + '.' + extension(request.resource.contentType)
+        && extension(request.resource.contentType) != '';
+    }
+
+    function extension(type) {
+      return {
+        'application/pdf': 'pdf', 'text/plain': 'txt', 'image/jpeg': 'jpg',
+        'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/m4a': 'm4a',
+        'audio/aac': 'aac', 'audio/flac': 'flac', 'audio/ogg': 'ogg'
+      }.get(type, '');
+    }
+  }
+}

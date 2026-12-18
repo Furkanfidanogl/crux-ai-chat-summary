@@ -1,0 +1,16 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /gemini_config/{docId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    // v118 and v119 share this namespace. Only the server sets deletion markers.
+    match /users/{userId}/{document=**} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if request.auth != null && request.auth.uid == userId
+                   && !exists(/databases/$(database)/documents/cruxDeletions/$(userId));
+    }
+  }
+}
