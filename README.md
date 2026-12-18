@@ -1,64 +1,71 @@
-# 🤖 Crux AI - Multimodal AI Assistant & Summarizer
+<div align="center">
 
-[![Get it on Google Play]](https://play.google.com/store/apps/details?id=com.furkanfidanoglu.cruxaisummarize)
+# Crux
 
-> A production-ready, multimodal Android AI assistant currently live on the Google Play Store. Crux AI empowers users to interact with advanced Gen AI to seamlessly summarize text, extract data from images, parse PDFs, and transcribe audio, all wrapped in a highly optimized native architecture.
+**Ask a question across photos, documents and recordings.**<br>
+Keep the sources and the conversation together on Android.
 
----
+[Watch in English](docs/media/crux-en.mp4) &nbsp; · &nbsp; [Türkçe izle](docs/media/crux-tr.mp4) &nbsp; · &nbsp; [Google Play](https://play.google.com/store/apps/details?id=com.furkanfidanoglu.cruxaisummarize)
 
-## 🎯 Advanced Features & Architecture
-
-*   🧠 **Multimodal Processing Engine:** Deep integration with Gen AI to process and synthesize varied data formats (`TEXT`, `IMAGE`, `AUDIO`, `DOC`) in real-time.
-*   🏗️ **Scalable UI Architecture:** Developed a highly decoupled `HistoryAdapter` utilizing interface-based click listener patterns. This ensures elegant, reusable code while flawlessly managing complex multi-view types in the `RecyclerView`.
-*   🛡️ **Production-Grade Security:** Firebase Realtime Database and Cloud Storage are secured with strictly enforced security rules, ensuring absolute data integrity and user privacy in a live production environment.
-*   📊 **Analytics & Monitoring:** Firebase infrastructure is fully linked with the Google Play Console for real-time monitoring, crash reporting, and user analytics.
-*   👤 **Comprehensive User Management:** Secure Firebase Authentication flow supporting seamless login/logout, password management, and permanent account deletion compliant with modern data standards.
-*   ✨ **Polished Native Experience:** Clean, responsive, and intuitive interface leveraging the latest Material Design Components.
+</div>
 
 ---
 
-## 🛠️ Technology Stack
+## One conversation, three sources
 
-| Technology | Role | Description |
-| :--- | :--- | :--- |
-| ☕ **Java** | Core Language | Robust application logic and elegant architectural drafts. |
-| 🤖 **Gen AI** | Artificial Intelligence | Powers the core conversational and multimodal summarization engine. |
-| 🔥 **Firebase Suite** | Backend | Handles Auth, Firestore, and Storage with strictly enforced rules. |
-| 📈 **Play Console** | Distribution & Analytics| Live app management linked seamlessly with Firebase metrics. |
-| 🎨 **Material Design** | UI/UX | Standardized, high-quality Android UI implementation. |
+Imagine you have a sales report, a price sheet and a photo of the latest display. Attach all three, check the previews, then ask **“Which products grew fastest, and which ones are missing from the display?”** Follow up in the same chat, or reopen the original files to check the numbers.
 
----
+| When you want to… | In Crux |
+| --- | --- |
+| Compare documents | Attach up to three files. Remove or replace any of them before sending. |
+| Catch up on a recording | Attach the audio and ask for decisions, deadlines or open questions. |
+| Read an article quickly | Paste its link and choose a short overview or a detailed summary. |
+| Dictate a question | Review the live transcript, edit it, then send or discard it. |
+| Keep a question out of history | Start a temporary chat. It skips personal memory and chat history. |
 
-## 📱 Live on Google Play
+<details>
+<summary><strong>Türkçe · Crux ile neler yapabilirsin?</strong></summary>
 
-This application is actively maintained and available globally on the Google Play Store. 
+Bir satış raporunu, fiyat listesini ve raf fotoğrafını aynı mesaja ekle. **“Satışı en hızlı artan ürünlerden hangileri rafta yok?”** diye sor. Rakamları kontrol etmek istediğinde belgeleri sohbet geçmişinden yeniden açabilirsin.
 
-🔗 **[Experience Crux AI on Google Play](https://play.google.com/store/apps/details?id=com.furkanfidanoglu.cruxaisummarize)**
+Bir ders kaydından çalışma notları çıkarabilir, bir yazının bağlantısını paylaşarak kısa bir özet isteyebilirsin. Sorunu sesle yazdırdığında göndermeden önce metni düzenleyebilirsin. Geçici sohbet, kişisel hafızanı kullanmaz ve geçmişinde görünmez.
 
-*(Note: As this is a live production application with a secured backend infrastructure, the source code provided serves as an architectural showcase. Local execution is restricted to protect API and database credentials.)*
+[42 saniyelik Türkçe tanıtımı izle](docs/media/crux-tr.mp4)
 
-<h2 align="center">📱 App Screenshots</h2>
+</details>
 
-<p align="center">
-  <a href="https://github.com/user-attachments/assets/cc124ce4-95c3-4b04-8c00-b4819c10936d">
-    <img src="https://github.com/user-attachments/assets/cc124ce4-95c3-4b04-8c00-b4819c10936d" width="250"/>
-  </a>
-  <a href="https://github.com/user-attachments/assets/2944743a-8269-4270-b354-34b9496716e9">
-    <img src="https://github.com/user-attachments/assets/2944743a-8269-4270-b354-34b9496716e9" width="250"/>
-  </a>
-  <a href="https://github.com/user-attachments/assets/bf13cf2d-a53e-434c-912f-b709f4402225">
-    <img src="https://github.com/user-attachments/assets/bf13cf2d-a53e-434c-912f-b709f4402225" width="250"/>
-  </a>
-</p>
+## Inside the project
 
-<p align="center">
-  <a href="https://github.com/user-attachments/assets/35f96e63-2bdf-4718-84a0-9a345857ff21">
-    <img src="https://github.com/user-attachments/assets/35f96e63-2bdf-4718-84a0-9a345857ff21" width="250"/>
-  </a>
-  <a href="https://github.com/user-attachments/assets/4616c785-d39a-4b00-a0ce-deac441a6a75">
-    <img src="https://github.com/user-attachments/assets/4616c785-d39a-4b00-a0ce-deac441a6a75" width="250"/>
-  </a>
-  <a href="https://github.com/user-attachments/assets/5ecebf46-2a5b-4ae8-83ed-f54af29b1eff">
-    <img src="https://github.com/user-attachments/assets/5ecebf46-2a5b-4ae8-83ed-f54af29b1eff" width="250"/>
-  </a>
-</p>
+| Directory | Responsibility |
+| --- | --- |
+| [Android](app/src/main) | Java, XML layouts and View Binding. Chat, document readers, dictation and account controls. |
+| [Server](functions) | Node.js 22 callable functions. Authenticated requests, file ownership, usage limits and subscription checks. |
+| [Device tests](app/src/androidTest) | UI flows, synthetic attachments and speech-recognition scenarios. |
+| [Server tests](functions/test) | Request validation, retry behavior, subscription state and account deletion. |
+
+## Run locally
+
+Use Android Studio with its bundled JDK, Android SDK 37 and Node.js 22. The minimum Android version is 8.0 (API 26).
+
+1. Create a separate Firebase development project. Register the Android application ID from [the app module](app/build.gradle.kts) and place your own configuration in `app/google-services.json`.
+2. Install the server dependencies and run the local checks from the repository root.
+
+```sh
+npm --prefix functions ci
+npm --prefix functions test
+bash gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+```
+
+3. For integration tests, install the Firebase CLI and use the local demo project. The emulator suite needs a compatible Java runtime.
+
+```sh
+firebase emulators:exec --config firebase.local.json --project demo-crux-p02 \
+  --only auth,firestore,storage \
+  'cd functions && STORAGE_EMULATOR_HOST=http://127.0.0.1:9199 node --test test/*.test.cjs'
+```
+
+The demo project uses synthetic data. Building a debug APK alone does not configure a live backend. Use a dedicated test device or emulator for instrumentation.
+
+## Privacy and credentials
+
+Temporary chats still require server processing. Use sample files for testing. Keep signing keys, local configuration and production credentials outside version control. Server secrets belong in Secret Manager. Never put them in the Android package, a test fixture or a public issue.
