@@ -335,4 +335,67 @@ public class ChatFrameProbeTest {
             sampler.quitSafely();
         }
     }
+    @Test public void measureFreshReply() {
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("frameProbe")));
+        SessionManager session = SessionManager.getInstance();
+        HandlerThread sampler = new HandlerThread("crux-frame-probe");
+        sampler.start();
+        ConcurrentLinkedQueue<Long> durations = new ConcurrentLinkedQueue<>();
+        AtomicInteger dropped = new AtomicInteger();
+        AtomicInteger missedDeadlines = new AtomicInteger();
+        Window.OnFrameMetricsAvailableListener listener = (window, metrics, missed) -> {
+            long total = metrics.getMetric(FrameMetrics.TOTAL_DURATION);
+            if (total <= 0 || total > 10_000_000_000L) return;
+            durations.add(total);
+            dropped.addAndGet(missed);
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                long deadline = metrics.getMetric(FrameMetrics.DEADLINE);
+                if (deadline > 0 && metrics.getMetric(FrameMetrics.TOTAL_DURATION) > deadline) {
+                    missedDeadlines.incrementAndGet();
+                }
+            }
+        };
+        instrumentation.runOnMainSync(session::clearSession);
+        long launchTime = SystemClock.elapsedRealtime();
+        try (ActivityScenario<HomeActivity> screen = ActivityScenario.launch(HomeActivity.class)) {
+            screen.onActivity(activity -> {
+                assertTrue(activity.findViewById(R.id.chatOpening).isShown());
+                Log.i("CruxFrameProbe", "firstChatReadyMs=" + (SystemClock.elapsedRealtime() - launchTime));
+                activity.getWindow().addOnFrameMetricsAvailableListener(listener, new Handler(sampler.getLooper()));
+                session.setActiveChatId("chat_frame_probe");
+                session.addMessage(new MessageModel("intro", "user", "Bir plan yaz", "TEXT", Timestamp.now()));
+                session.changed(session.getActiveChatId());
+            });
+            SystemClock.sleep(900);
+            for (int round = 0; round < 3; round++) {
+                durations.clear();
+                missedDeadlines.set(0);
+                dropped.set(0);
+                final int id = round;
+                screen.onActivity(activity -> {
+                    String body = "### Plan\nBirlikte çalışırken **önce** dosyaları kontrol et. ".repeat(28);
+                    MessageModel reply = new MessageModel("reply-" + id, "model", body, "TEXT", Timestamp.now());
+                    reply.markFresh();
+                    session.addMessage(reply);
+                    session.changed(session.getActiveChatId());
+                });
+                SystemClock.sleep(5500);
+                screen.onActivity(activity -> assertTrue(activity.findViewById(R.id.copyReply).isShown()));
+                List<Long> samples = new ArrayList<>(durations);
+                assertTrue("Expected multiple measured animation frames", samples.size() >= 8);
+                Collections.sort(samples);
+                long slow = samples.stream().filter(nanos -> nanos > 16_666_667).count();
+                Log.i("CruxFrameProbe", String.format(java.util.Locale.ROOT,
+                        "reveal frames=%d p50Ms=%.2f p95Ms=%.2f above16_67ms=%d missedDeadlines=%d droppedSamples=%d",
+                        samples.size(), samples.get(samples.size() / 2) / 1e6,
+                        samples.get((int) Math.ceil(samples.size() * .95) - 1) / 1e6,
+                        slow, missedDeadlines.get(), dropped.get()));
+            }
+            screen.onActivity(activity -> activity.getWindow().removeOnFrameMetricsAvailableListener(listener));
+        } finally {
+            instrumentation.runOnMainSync(session::clearSession);
+            sampler.quitSafely();
+        }
+    }
 }
