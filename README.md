@@ -5,34 +5,37 @@
 **Ask a question across photos, documents and recordings.**<br>
 Keep the sources and the conversation together on Android.
 
-[Watch in English](docs/media/crux-en.mp4) &nbsp; · &nbsp; [Türkçe izle](docs/media/crux-tr.mp4) &nbsp; · &nbsp; [Google Play](https://play.google.com/store/apps/details?id=com.furkanfidanoglu.cruxaisummarize)
+[Watch in Turkish](https://cruxai.netlify.app/demo/crux-tr.mp4) &nbsp; · &nbsp; [Watch in English](https://cruxai.netlify.app/demo/crux-en.mp4) &nbsp; · &nbsp; [Google Play](https://play.google.com/store/apps/details?id=com.furkanfidanoglu.cruxaisummarize)
 
 </div>
 
 ---
 
-## One conversation, three sources
+## Türkçe
 
-Imagine you have a sales report, a price sheet and a photo of the latest display. Attach all three, check the previews, then ask **“Which products grew fastest, and which ones are missing from the display?”** Follow up in the same chat, or reopen the original files to check the numbers.
+[42 saniyelik tanıtımı izle](https://cruxai.netlify.app/demo/crux-tr.mp4) · [Destek](https://cruxai.netlify.app/tr/support/) · [Gizlilik](https://cruxai.netlify.app/tr/privacy/)
 
-| When you want to… | In Crux |
-| --- | --- |
-| Compare documents | Attach up to three files. Remove or replace any of them before sending. |
-| Catch up on a recording | Attach the audio and ask for decisions, deadlines or open questions. |
-| Read an article quickly | Paste its link and choose a short overview or a detailed summary. |
-| Dictate a question | Review the live transcript, edit it, then send or discard it. |
-| Keep a question out of history | Start a temporary chat. It skips personal memory and chat history. |
+Bir satış raporunu, fiyat listesini ve raf fotoğrafını aynı mesaja ekle. **“Satışı en hızlı artan ürünlerden hangileri rafta yok?”** diye sor. Rakamları kontrol etmek için belgeleri sohbet geçmişinden yeniden açabilirsin.
 
-<details>
-<summary><strong>Türkçe · Crux ile neler yapabilirsin?</strong></summary>
+- Bir mesajda üç dosyaya kadar önizle, gönderirken yalnızca istediklerini tut.
+- Toplantı kaydından kararları, sorumluları ve teslim tarihlerini çıkar.
+- Bir yazının bağlantısını yapıştırıp kısa veya ayrıntılı bir özet seç.
+- Sorunu sesle yazdır, metni kontrol edip düzenle veya sil.
+- Geçici sohbet açtığında konuşma geçmişe eklenmez ve kişisel hafızan kullanılmaz.
 
-Bir satış raporunu, fiyat listesini ve raf fotoğrafını aynı mesaja ekle. **“Satışı en hızlı artan ürünlerden hangileri rafta yok?”** diye sor. Rakamları kontrol etmek istediğinde belgeleri sohbet geçmişinden yeniden açabilirsin.
+## English
 
-Bir ders kaydından çalışma notları çıkarabilir, bir yazının bağlantısını paylaşarak kısa bir özet isteyebilirsin. Sorunu sesle yazdırdığında göndermeden önce metni düzenleyebilirsin. Geçici sohbet, kişisel hafızanı kullanmaz ve geçmişinde görünmez.
+[Watch the 42-second demo](https://cruxai.netlify.app/demo/crux-en.mp4) · [Support](https://cruxai.netlify.app/en/support/) · [Privacy](https://cruxai.netlify.app/en/privacy/)
 
-[42 saniyelik Türkçe tanıtımı izle](docs/media/crux-tr.mp4)
+Attach a sales report, a price sheet and a photo of a store display. Ask **“Which of our fastest-growing products are missing from the shelf?”** Reopen the original files from your chat history to check the figures.
 
-</details>
+- Preview up to three files per message and remove any you don’t need before sending.
+- Turn a meeting recording into a list of decisions, owners and deadlines.
+- Paste an article link and choose a short or detailed summary.
+- Dictate a question, review the transcript and edit or discard it.
+- Start a temporary chat to leave the conversation out of history and skip personal memory.
+
+---
 
 ## Inside the project
 
