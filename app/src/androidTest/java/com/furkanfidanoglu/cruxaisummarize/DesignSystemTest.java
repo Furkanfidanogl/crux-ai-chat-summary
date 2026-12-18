@@ -908,12 +908,19 @@ public class DesignSystemTest {
         instrumentation.addMonitor(browser);
         try (ActivityScenario<HomeActivity> screen = ActivityScenario.launch(HomeActivity.class)) {
             screen.onActivity(activity -> navigation(activity).navigate(R.id.nav_profile));
-            screen.onActivity(activity -> activity.findViewById(R.id.btnHelpSupport).performClick());
+            java.util.concurrent.atomic.AtomicReference<android.net.Uri> expected = new java.util.concurrent.atomic.AtomicReference<>();
+            screen.onActivity(activity -> {
+                String lang = activity.getResources().getConfiguration().getLocales().get(0).getLanguage();
+                String path = "tr".equals(lang) ? "/tr/support/" : "/en/support/";
+                expected.set(android.net.Uri.parse("https://cruxai.netlify.app" + path));
+                activity.findViewById(R.id.btnHelpSupport).performClick();
+            });
             androidx.test.espresso.Espresso.onView(
                     androidx.test.espresso.matcher.ViewMatchers.withText(R.string.crux_open_support))
                     .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
                     .perform(androidx.test.espresso.action.ViewActions.click());
-            assertEquals(android.net.Uri.parse("https://cruxai.netlify.app"), opened.get());
+            assertNotNull(expected.get());
+            assertEquals(expected.get(), opened.get());
         } finally {
             instrumentation.removeMonitor(browser);
         }
