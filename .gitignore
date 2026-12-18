@@ -19,9 +19,33 @@ local.properties
 functions/.env
 functions/node_modules/
 functions/.secret.local
+functions/.secret*
+.env
+.env.*
+*.pem
+*.key
+functions/.env.*
+!functions/.env.example
+*.jks
+*.keystore
+crux_keystore
+**/service-account*.json
+**/*firebase-adminsdk*.json
 
 # Generated release artifacts and diagnostic output
 *.aab
 *.apk
 *.log
 temp_log.txt
+
+# Local production materials and private review notes
+/brag-output*/
+/Crux-Portfolio-*/
+/store-art/
+/CRUX_ROADMAP.md
+/docs/crux/
+/.vscode/
+/app/release/
+*.apks
+*.p12
+*.pfx
