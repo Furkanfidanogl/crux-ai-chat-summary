@@ -10,7 +10,10 @@ public class MessageModel {
     private String role;
     private String content;
     private String contextText;
-    // Reader-only snapshot. Never include this in chat context, memory or conversation titles.
+    // The reader snapshot is never copied to general history, memory or conversation titles.
+    @Exclude private transient volatile String localExcerpt;
+    public String cachedExcerpt() { return localExcerpt; }
+    public void cacheExcerpt(String text) { localExcerpt = text; }
     private String documentText;
     private String modelVersion;
     private String type; // Değerler: "TEXT", "IMAGE", "AUDIO", "DOC" (YENİ)

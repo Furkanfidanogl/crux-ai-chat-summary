@@ -22,6 +22,41 @@ public class ChatContextTest {
         assertEquals("", ChatContext.historyTitle(null));
     }
 
+    @Test public void recentDocumentsAreOnlyQuotedInTheFollowUpPayload() {
+        List<MessageModel> messages = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            MessageModel file = new MessageModel("doc" + i, "user", "File " + i, "DOC", null);
+            file.setFileName("Source" + i);
+            file.setDocumentText("marker" + i + repeated('x', 7760) + "🌱" + repeated('z', 36000) + "end" + i);
+            messages.add(file);
+            if (i == 0) messages.add(message(1, "old reply"));
+        }
+        messages.add(message(1, "Shall I explain each separately?"));
+        var history = ChatContext.recent(messages);
+        var docs = ChatContext.documentTurn(messages);
+        var request = ChatContext.withDocuments(history, docs, MessageModel::getDocumentText);
+        assertEquals(3, docs.size());
+        assertFalse(history.toString().contains("marker"));
+        assertFalse(request.toString().contains("marker0"));
+        for (int i=1; i<=3; i++) {
+            assertTrue(request.toString().contains("marker"+i));
+            assertTrue(request.toString().contains("end"+i));
+        }
+        assertEquals(history.get(history.size()-1), request.get(request.size()-1));
+        int total = 0;
+        for (var entry : request) {
+            String text = entry.get("text");
+            assertTrue(text.length() <= ChatContext.MAX_HISTORY_TEXT);
+            assertFalse(Character.isHighSurrogate(text.charAt(text.length()-1)));
+            total += text.length();
+        }
+        assertTrue(total <= ChatContext.MAX_HISTORY_TOTAL);
+        assertTrue(request.size() <= ChatContext.MAX_HISTORY_ITEMS);
+        messages.add(new MessageModel("id", "user", "photo", "IMAGE", null));
+        assertTrue(ChatContext.documentTurn(messages).isEmpty());
+        assertEquals("Başlık", ChatContext.historyTitle("### **Başlık**"));
+    }
+
     @Test public void documentReaderTextIsNotConversationContext() {
         MessageModel m = new MessageModel("test", "user", "report.xlsx", "DOC", null);
         m.setFileName("report.xlsx");
