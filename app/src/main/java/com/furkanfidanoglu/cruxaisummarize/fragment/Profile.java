@@ -501,7 +501,18 @@ public class Profile extends Fragment {
             field.setId(android.R.id.edit);
             field.setSaveEnabled(false);
             field.setHint(R.string.hint_password);
-            dialog.setView(field);
+            float density = getResources().getDisplayMetrics().density;
+            field.setSingleLine(true);
+            field.setMinHeight(Math.round(48 * density));
+            field.setGravity(android.view.Gravity.CENTER);
+            android.widget.FrameLayout holder = new android.widget.FrameLayout(requireContext());
+            int inset = Math.round(32 * density);
+            holder.setPadding(inset, 0, inset, 0);
+            field.setMaxWidth(Math.round(288 * density));
+            field.setMinWidth(Math.round(288 * density));
+            holder.addView(field, new android.widget.FrameLayout.LayoutParams(
+                    -2, -2, android.view.Gravity.CENTER));
+            dialog.setView(holder);
         }
         confirmation = dialog.setPositiveButton(R.string.action_delete_forever, (d, w) -> {
             if (binding == null || deleting || owner != auth.getCurrentUser()) return;
