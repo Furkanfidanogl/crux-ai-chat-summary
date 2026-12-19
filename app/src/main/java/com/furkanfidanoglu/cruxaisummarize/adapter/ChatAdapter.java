@@ -281,7 +281,7 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             playback.setVisibility(audioUrl == null ? View.GONE : View.VISIBLE);
             if (!samePlayback) playback.setText(R.string.crux_audio_play);
             playback.setOnClickListener(audioUrl == null ? null : v -> adapter.toggleAudio(playback, audioUrl));
-            ivImage.setAlpha(pending ? 0.85f : 1f);
+            ivImage.setAlpha(1f);
             String type = message.getType();
             String displayText = AttachmentFormat.safeDisplayText(message.getContent());
             String fileName = AttachmentFormat.safeName(message.getFileName());
@@ -358,7 +358,7 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 RequestOptions options = new RequestOptions()
                         .skipMemoryCache(true).diskCacheStrategy(DiskCacheStrategy.NONE)
                         .signature(new com.bumptech.glide.signature.ObjectKey(mediaKey(message)))
-                        .override(600, 600)
+                        .override(dpToPx(220), dpToPx(180))
                         .centerCrop()
                         .placeholder(R.drawable.crux_message_loading)
                         .error(R.drawable.crux_message_error);
@@ -454,11 +454,13 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 Glide.with(context).load(message.getImage())
                         .skipMemoryCache(true).diskCacheStrategy(DiskCacheStrategy.NONE)
                         .signature(new com.bumptech.glide.signature.ObjectKey(mediaKey(message)))
+                        .override(2048, 2048).fitCenter()
                         .into(touchImageView);
             } else if (imageUrl != null) {
                 Glide.with(context).load(imageUrl)
                         .skipMemoryCache(true).diskCacheStrategy(DiskCacheStrategy.NONE)
                         .signature(new com.bumptech.glide.signature.ObjectKey(mediaKey(message)))
+                        .override(2048, 2048).fitCenter()
                         .into(touchImageView);
             }
             if (fileName != null && !fileName.isEmpty()) {

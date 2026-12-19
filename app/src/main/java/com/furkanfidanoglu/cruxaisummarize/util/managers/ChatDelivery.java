@@ -60,7 +60,16 @@ public final class ChatDelivery {
             this.extracted = extracted;
         }
 
+        private int readers;
+        private boolean released;
+
+        public void closeReader() {
+            if (--readers == 0 && released) release();
+        }
+
         public void release() {
+            released = true;
+            if (readers != 0) return;
             if (file != null) file.delete();
             file = null;
         }
@@ -82,6 +91,21 @@ public final class ChatDelivery {
                 || batch.get(0).item != message) throw new IllegalArgumentException("Invalid attachments");
         parts.clear();
         parts.addAll(batch);
+    }
+
+    // Called on the main thread. Only the exact pending row may borrow this file.
+    public Part acquirePreview(MessageModel item) {
+        if (!current(attempt) || sessions.delivery(chatId) != this
+                || !chatId.equals(sessions.getActiveChatId())) return null;
+        for (Part part : parts) {
+            if (part.item == item && !part.released && part.file != null && part.file.isFile()
+                    && com.furkanfidanoglu.cruxaisummarize.util.helpers.AttachmentInput
+                            .isOwnedCacheFile(appContext, part.file)) {
+                part.readers++;
+                return part;
+            }
+        }
+        return null;
     }
 
     public List<MessageModel> additionalMessages() {
@@ -226,7 +250,6 @@ public final class ChatDelivery {
                     }
                     part.url = url;
                     upload = null;
-                    part.release();
                     switch (message.getType()) {
                         case "IMAGE": message.setImageUrl(url); message.setImage(null); break;
                         case "AUDIO": message.setAudioUrl(url); break;
@@ -331,6 +354,7 @@ public final class ChatDelivery {
 
     private void save() {
         if (temporary) {
+            releaseStagedFile();
             sessions.complete(this, reply);
             return;
         }
@@ -343,7 +367,10 @@ public final class ChatDelivery {
         database.saveExchange(owner, chatId, newChat, message, additionalMessages(), reply, memory, () -> !current(version))
                 .addOnSuccessListener(unused -> {
                     main.removeCallbacks(showRetry);
-                    if (current(version)) sessions.complete(this, reply);
+                    if (current(version)) {
+                        releaseStagedFile();
+                        sessions.complete(this, reply);
+                    }
                 })
                 .addOnFailureListener(error -> {
                     main.removeCallbacks(showRetry);

@@ -18,13 +18,13 @@ import java.io.InputStream;
 public final class ImageUtil {
     /** Longest edge of the JPEG that is uploaded or kept in memory. */
     static final int MAX_DIMENSION = 2048;
-    public static final int PROFILE_EDGE = 256;
+    public static final int PROFILE_EDGE = 384;
     private static final long MAX_SOURCE_BYTES = AttachmentInput.MAX_IMAGE_SOURCE_BYTES;
     /**
      * Quality chosen for legibility of photographed documents. The 2048 px ceiling keeps the
      * resulting JPEG well below the 10 MiB upload limit even at this quality.
      */
-    private static final int COMPRESSION_QUALITY = 84;
+    private static final int COMPRESSION_QUALITY = 92;
 
     private ImageUtil() {}
 
@@ -64,7 +64,9 @@ public final class ImageUtil {
                     || !bounds.outMimeType.startsWith("image/") || Thread.currentThread().isInterrupted()) return null;
 
             BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inSampleSize = calculateInSampleSize(bounds, edge, edge);
+            // Preserve enough detail for the square crop on high-density screens.
+            int decodeEdge = edge == PROFILE_EDGE ? edge * 2 : edge;
+            options.inSampleSize = calculateInSampleSize(bounds, decodeEdge, decodeEdge);
             options.inPreferredConfig = Bitmap.Config.ARGB_8888;
 
             decoded = BitmapFactory.decodeFile(file.getPath(), options);
@@ -74,10 +76,13 @@ public final class ImageUtil {
             oriented = scaleAndOrient(decoded, orientation, edge);
 
             try (ByteArrayOutputStream output = new ByteArrayOutputStream(edge <= PROFILE_EDGE ? 16 * 1024 : 512 * 1024)) {
-                if (!oriented.compress(Bitmap.CompressFormat.JPEG, COMPRESSION_QUALITY, output)) {
-                    return null;
+                long limit = edge == PROFILE_EDGE ? 65_536 : AttachmentFormat.MAX_UPLOAD_BYTES;
+                for (int quality = COMPRESSION_QUALITY; quality >= 52; quality -= 8) {
+                    output.reset();
+                    if (!oriented.compress(Bitmap.CompressFormat.JPEG, quality, output)) return null;
+                    if (output.size() <= limit) return output.toByteArray();
                 }
-                return output.toByteArray();
+                return null;
             }
         } catch (IOException | RuntimeException | OutOfMemoryError ignored) {
             return null;
@@ -127,10 +132,12 @@ public final class ImageUtil {
                 break;
         }
 
-        float scale = Math.min(1f, edge / (float) Math.max(bitmap.getWidth(), bitmap.getHeight()));
+        int width = bitmap.getWidth(), height = bitmap.getHeight();
+        if (edge == PROFILE_EDGE) width = height = Math.min(width, height);
+        float scale = Math.min(1f, edge / (float) Math.max(width, height));
         if (scale != 1f) matrix.postScale(scale, scale);
-        return matrix.isIdentity() ? bitmap
-                : Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
+        return Bitmap.createBitmap(bitmap, (bitmap.getWidth() - width) / 2,
+                (bitmap.getHeight() - height) / 2, width, height, matrix, true);
     }
 
     static int calculateInSampleSize(BitmapFactory.Options options, int requiredWidth, int requiredHeight) {
@@ -141,6 +148,12 @@ public final class ImageUtil {
         while (width / sampleSize > requiredWidth * 3 / 2
                 || height / sampleSize > requiredHeight * 3 / 2) {
             sampleSize *= 2;
+        }
+        // Avoid halving 12 MP camera shots below the target when decoding fits 16 MiB.
+        if (sampleSize > 1 && Math.max(width, height) / sampleSize < requiredWidth) {
+            int finer = sampleSize / 2;
+            if ((long) ((width + finer - 1) / finer) * ((height + finer - 1) / finer) <= 4194304L)
+                return finer;
         }
         return sampleSize;
     }

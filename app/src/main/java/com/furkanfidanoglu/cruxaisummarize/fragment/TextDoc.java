@@ -647,7 +647,7 @@ public class TextDoc extends Fragment {
                 art.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
                 art.setPadding(0,0,0,0);
                 art.setContentDescription(item.getFileName());
-                com.bumptech.glide.Glide.with(art).load(item.getImage()).skipMemoryCache(true)
+                com.bumptech.glide.Glide.with(art).load(item.getImage()).centerCrop().skipMemoryCache(true)
                         .diskCacheStrategy(com.bumptech.glide.load.engine.DiskCacheStrategy.NONE)
                         .into(art);
                 art.setOnClickListener(v -> ChatAdapter.UserViewHolder.showFullScreenImage(

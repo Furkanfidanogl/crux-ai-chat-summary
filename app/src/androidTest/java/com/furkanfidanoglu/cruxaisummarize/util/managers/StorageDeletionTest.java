@@ -129,7 +129,8 @@ public class StorageDeletionTest {
             android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
             android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, bounds);
-            assertEquals(256, bounds.outWidth);
+            assertEquals(384, bounds.outWidth);
+            assertEquals(384, bounds.outHeight);
             org.junit.Assert.assertArrayEquals(jpeg, await(ProfilePhoto.load(owner), 10, TimeUnit.SECONDS));
             DocumentReference photo = db.collection("users").document(userA).collection("private").document("avatar");
             try {

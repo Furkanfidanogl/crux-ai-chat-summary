@@ -10,6 +10,7 @@ import android.widget.*;
 import androidx.lifecycle.*;
 import com.furkanfidanoglu.cruxaisummarize.R;
 import com.furkanfidanoglu.cruxaisummarize.data.model.MessageModel;
+import com.furkanfidanoglu.cruxaisummarize.util.managers.ChatDelivery;
 import com.furkanfidanoglu.cruxaisummarize.util.managers.SessionManager;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.storage.FirebaseStorage;
@@ -35,6 +36,9 @@ public final class AttachmentReader {
         LifecycleOwner owner = ViewTreeLifecycleOwner.get(anchor);
         if (owner == null) return;
         AttachmentReader reader = new AttachmentReader(anchor, item);
+        ChatDelivery delivery = SessionManager.getInstance().delivery(reader.chat);
+        ChatDelivery.Part pending = file == null && text == null && delivery != null
+                ? delivery.acquirePreview(item) : null;
         LifecycleEventObserver observer = (source, event) -> {
             if (event == Lifecycle.Event.ON_STOP) reader.dialog.dismiss();
         };
@@ -49,10 +53,12 @@ public final class AttachmentReader {
             reader.closed = true;
             reader.worker.shutdownNow();
             if (reader.audio != null) reader.audio.release();
+            if (pending != null) pending.closeReader();
             if (reader.temporary != null) reader.temporary.delete();
         });
         reader.dialog.show();
-        reader.load(item, file, text);
+        if (pending != null) reader.load(item, pending.file, pending.extracted);
+        else reader.load(item, file, text);
     }
 
     private AttachmentReader(View anchor, MessageModel item) {
