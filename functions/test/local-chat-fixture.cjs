@@ -30,7 +30,31 @@ const firestoreProxy = net.createServer(client => {
 });
 firestoreProxy.listen(18080, "127.0.0.1");
 
+// Bind the admin SDK exclusively to the local demo before accepting requests.
+assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST, "127.0.0.1:9099");
+assert.equal(process.env.FIRESTORE_EMULATOR_HOST, "127.0.0.1:" + firestorePort);
+assert.equal(process.env.STORAGE_EMULATOR_HOST, "http://127.0.0.1:9199");
+const app = require("firebase-admin/app").initializeApp({
+  projectId: "demo-crux-p02", storageBucket: "demo-crux-p02.appspot.com",
+}, "local-chat-fixture");
+const auth = require("firebase-admin/auth").getAuth(app);
+
+async function identifyDemoUser(authorization) {
+  const bearer = /^Bearer (\S+)$/.exec(authorization || "");
+  try {
+    return await auth.verifyIdToken(bearer?.[1] ?? "");
+  } catch {
+    return null;
+  }
+}
+
 const fixture = http.createServer(async (request, response) => {
+  // Identify the caller before routing. Only synthetic controls can run without a user.
+  const token = await identifyDemoUser(request.headers.authorization);
+  if (request.headers.host !== "127.0.0.1:5001" || request.headers.origin) {
+    response.writeHead(403).end();
+    return;
+  }
   const control = /^\/fixture\/([0-9a-f-]{36})\/(status|release|calls|disconnect|connect|usage-offline|usage-online|usage-premium|usage-empty)$/.exec(request.url);
   if (control) {
     const [, scenario, action] = control;
@@ -80,33 +104,21 @@ const fixture = http.createServer(async (request, response) => {
     response.writeHead(status, { "Content-Type": "application/json" });
     response.end(JSON.stringify(body));
   };
+  if (!token?.uid) {
+    send(401, { error: { status: "UNAUTHENTICATED" } });
+    return;
+  }
   if (request.method === "POST" && ["/demo-crux-p02/us-central1/getCruxUsage", "/demo-crux-p02/us-central1/cruxUsageV3"].includes(request.url)) {
     if (usageBlockedBy != null) {
       send(503, { error: { status: "UNAVAILABLE" } });
       return;
     }
-    if (!request.headers.authorization?.startsWith("Bearer ")) {
-      send(401, { error: { status: "UNAUTHENTICATED" } });
-    } else {
-      send(200, { data: { plan: premiumBy ? "premium" : "free", remaining: premiumBy ? 29 : emptyBy ? 0 : 10, limit: premiumBy ? 30 : 10, freeLimit: 10, premiumLimit: 30,
+    send(200, { data: { plan: premiumBy ? "premium" : "free", remaining: premiumBy ? 29 : emptyBy ? 0 : 10, limit: premiumBy ? 30 : 10, freeLimit: 10, premiumLimit: 30,
         summaries: 0, savedMinutes: 0 } });
-    }
     return;
   }
   if (request.method === "POST" && request.url === "/demo-crux-p02/us-central1/deleteCruxAccount") {
-    if (process.env.FIREBASE_AUTH_EMULATOR_HOST !== "127.0.0.1:9099" ||
-        process.env.FIRESTORE_EMULATOR_HOST !== "127.0.0.1:" + firestorePort ||
-        process.env.STORAGE_EMULATOR_HOST !== "http://127.0.0.1:9199") {
-      send(403, { error: { status: "PERMISSION_DENIED" } });
-      return;
-    }
     try {
-      const { getApps, initializeApp } = require("firebase-admin/app");
-      const app = getApps()[0] || initializeApp({
-        projectId: "demo-crux-p02", storageBucket: "demo-crux-p02.appspot.com",
-      });
-      const auth = require("firebase-admin/auth").getAuth(app);
-      const token = await auth.verifyIdToken(request.headers.authorization.slice(7));
       let body = "";
       for await (const chunk of request) {
         body += chunk;
@@ -133,7 +145,6 @@ const fixture = http.createServer(async (request, response) => {
     }
     const { data } = JSON.parse(body);
     assert.match(data.requestId, /^[a-f0-9-]{36}$/);
-    assert.ok(request.headers.authorization?.startsWith("Bearer "));
     if (data.text === "Follow-up") {
       assert.deepEqual(data.history.map((item) => item.text), ["Earlier reply", "First message", "Local answer"]);
     }
