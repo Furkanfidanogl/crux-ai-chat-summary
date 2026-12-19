@@ -64,6 +64,26 @@ public class History extends Fragment {
 
         binding.btnDeleteAll.setOnClickListener(v -> showDeleteAllConfirmationDialog());
 
+        com.google.android.gms.tasks.Task<Void> clearing = FirebaseDBManager.getInstance().pendingClear(owner);
+        if (clearing == null) loadHistoryFromFirebase();
+        else {
+            deleting = true;
+            updateEmptyState(true);
+            FragmentHistoryBinding screen = binding;
+            clearing.addOnCompleteListener(done -> {
+                if (binding != screen || !currentAccount()) return;
+                deleting = false;
+                if (!done.isSuccessful()) reconcileAfterFailure();
+                else loadHistoryFromFirebase();
+            });
+        }
+    }
+
+    private void reconcileAfterFailure() {
+        deleting = false;
+        pageCursor = null;
+        adapter.setList(new ArrayList<>());
+        CruxNotice.makeText(requireContext(), R.string.error_unknown, Toast.LENGTH_SHORT).show();
         loadHistoryFromFirebase();
     }
 
@@ -169,6 +189,8 @@ public class History extends Fragment {
         if (item.getId().equals(session.getActiveChatId())) session.setActiveChatId(null);
         FragmentHistoryBinding screen = binding;
         CruxNotice.makeText(requireContext(), R.string.crux_deleting_chat, Toast.LENGTH_SHORT).show();
+        adapter.removeItem(item);
+        if (adapter.getItemCount() == 0) updateEmptyState(pageCursor == null);
         FirebaseDBManager.getInstance().deleteChat(item.getId(), new FirebaseDBManager.DeleteCallback() {
             @Override
             public void onSuccess() {
@@ -180,7 +202,6 @@ public class History extends Fragment {
                 if (binding != screen) return;
 
                 deleting = false;
-                adapter.removeItem(item);
                 CruxNotice.makeText(getContext(), getString(R.string.msg_chat_deleted), Toast.LENGTH_SHORT).show();
 
                 if (adapter.getItemCount() == 0) {
@@ -192,8 +213,7 @@ public class History extends Fragment {
             @Override
             public void onError(String error) {
                 if (binding != screen || !currentAccount()) return;
-                deleting = false;
-                CruxNotice.makeText(getContext(), R.string.error_unknown, Toast.LENGTH_SHORT).show();
+                reconcileAfterFailure();
             }
         });
     }
@@ -212,23 +232,33 @@ public class History extends Fragment {
         FragmentHistoryBinding screen = binding;
         CruxNotice.makeText(getContext(), getString(R.string.msg_deleting_all), Toast.LENGTH_SHORT).show();
 
+        com.google.firebase.firestore.DocumentSnapshot previousCursor = pageCursor;
+        pageCursor = null;
+        screen.historyStatus.setVisibility(View.GONE);
+        List<MessageModel> previous = adapter.takeAll();
+        updateEmptyState(true);
         FirebaseDBManager.getInstance().deleteAllHistory(new FirebaseDBManager.DeleteCallback() {
+            @Override public void onNotStarted() {
+                if (binding != screen || !currentAccount()) return;
+                deleting = false;
+                pageCursor = previousCursor;
+                adapter.appendPage(previous);
+                updateEmptyState(adapter.getItemCount() == 0);
+                CruxNotice.makeText(requireContext(), R.string.error_unknown, Toast.LENGTH_SHORT).show();
+            }
+
             @Override
             public void onSuccess() {
                 if (binding != screen || !currentAccount()) return;
 
                 deleting = false;
-                pageCursor = null;
-                binding.historyStatus.setVisibility(View.GONE);
-                adapter.setList(new ArrayList<>());
-                updateEmptyState(true);
+                updateEmptyState(adapter.getItemCount() == 0);
             }
 
             @Override
             public void onError(String error) {
                 if (binding != screen || !currentAccount()) return;
-                deleting = false;
-                CruxNotice.makeText(getContext(), R.string.error_unknown, Toast.LENGTH_SHORT).show();
+                reconcileAfterFailure();
             }
         });
     }

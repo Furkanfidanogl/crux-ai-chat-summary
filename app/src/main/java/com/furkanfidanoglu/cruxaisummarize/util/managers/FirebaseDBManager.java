@@ -269,15 +269,37 @@ public class FirebaseDBManager {
                 });
     }
 
+    private static final class ClearNotStarted extends Exception {}
+
+    private FirebaseUser clearingOwner;
+    private Task<Void> clearing;
+
+    // A recreated History view must not repopulate from a partially deleted page.
+    public Task<Void> pendingClear(FirebaseUser owner) {
+        return owner != null && owner == clearingOwner ? clearing : null;
+    }
+
     public void deleteAllHistory(DeleteCallback callback) {
         FirebaseUser owner = FirebaseAuth.getInstance().getCurrentUser();
         if (owner == null) {
             callback.onError("User not authenticated.");
             return;
         }
-        deleteHistoryPage(owner, null)
-                .addOnSuccessListener(unused -> callback.onSuccess())
-                .addOnFailureListener(error -> callback.onError("History cleanup incomplete."));
+        if (pendingClear(owner) == null) {
+            clearingOwner = owner;
+            clearing = deleteHistoryPage(owner, null);
+            clearing.addOnCompleteListener(done -> {
+                if (clearing == done) {
+                    clearing = null;
+                    clearingOwner = null;
+                }
+            });
+        }
+        clearing.addOnSuccessListener(unused -> callback.onSuccess())
+                .addOnFailureListener(error -> {
+                    if (error instanceof ClearNotStarted) callback.onNotStarted();
+                    else callback.onError("History cleanup incomplete.");
+                });
     }
 
     private Task<Void> deleteHistoryPage(FirebaseUser owner, DocumentSnapshot cursor) {
@@ -285,7 +307,12 @@ public class FirebaseDBManager {
         com.google.firebase.firestore.Query query = db.collection(COLLECTION_USERS).document(owner.getUid())
                 .collection("chats").orderBy(com.google.firebase.firestore.FieldPath.documentId()).limit(50);
         if (cursor != null) query = query.startAfter(cursor);
-        return query.get(com.google.firebase.firestore.Source.SERVER).onSuccessTask(chats -> {
+        return query.get(com.google.firebase.firestore.Source.SERVER).continueWithTask(result -> {
+            if (!result.isSuccessful()) {
+                if (cursor == null) throw new ClearNotStarted();
+                throw new IllegalStateException("History cleanup incomplete.", result.getException());
+            }
+            com.google.firebase.firestore.QuerySnapshot chats = result.getResult();
             Task<Void> deletion = Tasks.forResult(null);
             DocumentSnapshot last = null;
             for (DocumentSnapshot snapshot : chats) {
@@ -479,6 +506,7 @@ public class FirebaseDBManager {
     }
 
     public interface DeleteCallback {
+        default void onNotStarted() { onError("History cleanup did not start."); }
         void onSuccess();
 
         void onError(String error);

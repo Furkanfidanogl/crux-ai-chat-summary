@@ -37,6 +37,13 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.ViewHold
         this.longListener = longListener;
     }
 
+    public List<MessageModel> takeAll() {
+        List<MessageModel> previous = list;
+        list = new ArrayList<>();
+        if (!previous.isEmpty()) notifyItemRangeRemoved(0, previous.size());
+        return previous;
+    }
+
     public void setList(List<MessageModel> items) {
         List<MessageModel> previous = list;
         List<MessageModel> next = new ArrayList<>(items);
