@@ -496,6 +496,53 @@ public class LocalChatFlowTest {
         }
     }
 
+    @Test public void pendingDocumentRemainsReadableUntilDismissed() throws Exception {
+        assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("localChat")));
+        FirebaseAuth auth = FirebaseAuth.getInstance(configureLocalFirebase());
+        createDemoAccount(auth);
+        SessionManager session = SessionManager.getInstance();
+        java.io.File file = com.furkanfidanoglu.cruxaisummarize.util.helpers.AttachmentInput.newPreview(
+                InstrumentationRegistry.getInstrumentation().getTargetContext());
+        try (ActivityScenario<HomeActivity> screen = ActivityScenario.launch(HomeActivity.class)) {
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
+                out.write("Visible before upload".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            screen.onActivity(activity -> {
+                activity.findViewById(R.id.btnNewChat).performClick();
+                String chat = session.getActiveChatId();
+                MessageModel doc = new MessageModel(UUID.randomUUID().toString(), "user", "pending.txt", "DOC", Timestamp.now());
+                doc.setFileName("pending.txt");
+                ChatDelivery delivery = new ChatDelivery(activity, auth.getCurrentUser(), chat, true,
+                        doc, java.util.Collections.emptyList(), "Read", null, file, AttachmentFormat.TEXT);
+                // Hold the upload before the first network request.
+                assertTrue(session.register(delivery));
+                com.furkanfidanoglu.cruxaisummarize.util.helpers.AttachmentReader.open(
+                        activity.findViewById(R.id.etMessage), doc, null, null);
+                session.abandon(chat);
+                assertTrue(file.isFile());
+            });
+            View[] root = new View[1];
+            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.isRoot())
+                    .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+                    .check((view, error) -> {
+                        if (error != null) throw error;
+                        root[0] = view;
+                    });
+            // The reader decodes on its own executor, outside Espresso's main-loop synchronization.
+            waitFor(screen, activity -> {
+                java.util.ArrayList<View> matches = new java.util.ArrayList<>();
+                root[0].findViewsWithText(matches, "Visible before upload", View.FIND_VIEWS_WITH_TEXT);
+                return matches.size() == 1 && matches.get(0).isShown();
+            });
+            androidx.test.espresso.Espresso.pressBack();
+            waitFor(screen, activity -> !file.exists());
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(session::clearSession);
+            auth.signOut();
+            file.delete();
+        }
+    }
+
     @Test public void mixedDocumentsSurviveShortFollowUp() throws Exception {
         assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("localChat")));
         FirebaseAuth auth = FirebaseAuth.getInstance(configureLocalFirebase());
@@ -1330,6 +1377,61 @@ public class LocalChatFlowTest {
         }
     }
 
+    private static void confirmClearInOneFrame(ActivityScenario<HomeActivity> screen) {
+        HomeActivity[] current = new HomeActivity[1];
+        screen.onActivity(activity -> {
+            current[0] = activity;
+            activity.findViewById(R.id.btnDeleteAll).performClick();
+        });
+        androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withId(android.R.id.button1))
+                .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+                .check((view, error) -> {
+                    if (error != null) throw error;
+                    // No Firestore callback can run during this main-thread turn.
+                    assertTrue(view.performClick());
+                    HomeActivity activity = current[0];
+                    androidx.recyclerview.widget.RecyclerView list = activity.findViewById(R.id.rvHistory);
+                    assertEquals(0, list.getAdapter().getItemCount());
+                    assertEquals(View.GONE, list.getVisibility());
+                    assertEquals(View.VISIBLE, activity.findViewById(R.id.layoutEmptyHistory).getVisibility());
+                });
+    }
+
+    @Test public void clearHistoryHidesEveryRowInConfirmationFrame() throws Exception {
+        assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("localChat")));
+        FirebaseApp app = configureLocalFirebase();
+        FirebaseAuth auth = FirebaseAuth.getInstance(app);
+        String uid = createDemoAccount(auth);
+        FirebaseFirestore db = FirebaseFirestore.getInstance(app);
+        var chats = db.collection("users/" + uid + "/chats");
+        var batch = db.batch();
+        for (int i = 0; i < 8; i++) {
+            batch.set(chats.document("row" + i), java.util.Map.of("timestamp", Timestamp.now(), "content", "Test " + i));
+        }
+        await(batch.commit(), 10, TimeUnit.SECONDS);
+        try (ActivityScenario<HomeActivity> screen = ActivityScenario.launch(HomeActivity.class)) {
+            screen.onActivity(activity -> navigateForOfflineProbe(activity, R.id.nav_history));
+            waitFor(screen, activity -> {
+                androidx.recyclerview.widget.RecyclerView list = activity.findViewById(R.id.rvHistory);
+                return list != null && list.getAdapter() != null && list.getAdapter().getItemCount() == 8;
+            });
+            try {
+                await(db.disableNetwork(), 10, TimeUnit.SECONDS);
+                confirmClearInOneFrame(screen);
+                waitFor(screen, activity -> {
+                    androidx.recyclerview.widget.RecyclerView list = activity.findViewById(R.id.rvHistory);
+                    return list.getAdapter().getItemCount() == 8 && list.isShown();
+                });
+            } finally {
+                await(db.enableNetwork(), 10, TimeUnit.SECONDS);
+            }
+            confirmClearInOneFrame(screen);
+            waitFor(screen, activity -> com.furkanfidanoglu.cruxaisummarize.util.managers.FirebaseDBManager
+                    .getInstance().pendingClear(auth.getCurrentUser()) == null);
+            assertTrue(await(chats.orderBy("timestamp").get(Source.SERVER), 15, TimeUnit.SECONDS).isEmpty());
+        } finally { auth.signOut(); }
+    }
+
     @Test public void historyDeleteDialogsStartOnCancel() throws Exception {
         assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("localChat")));
         FirebaseApp app = configureLocalFirebase();
@@ -1396,6 +1498,11 @@ public class LocalChatFlowTest {
                         assertTrue(dialog.isShowing());
                         assertTrue("Account deletion starts on the safe action",
                                 dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).isFocused());
+                        EditText input = dialog.findViewById(android.R.id.edit);
+                        assertTrue(input.getParent() instanceof android.widget.FrameLayout);
+                        assertEquals(android.view.Gravity.CENTER,
+                                ((android.widget.FrameLayout.LayoutParams) input.getLayoutParams()).gravity);
+                        assertTrue(((View) input.getParent()).getPaddingLeft() > 0);
                         if (button == android.content.DialogInterface.BUTTON_POSITIVE)
                             ((EditText)dialog.findViewById(android.R.id.edit)).setText("synthetic-password");
                         dialog.getButton(button).performClick();
