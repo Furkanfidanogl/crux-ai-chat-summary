@@ -218,15 +218,18 @@ public class TextDoc extends Fragment {
             success -> {
                 File photo = restoreCameraFile();
                 clearStoredCameraFile();
-                if (photo == null) return;
+                if (photo == null) {
+                    if (Boolean.TRUE.equals(success) && binding != null)
+                        CruxNotice.makeText(requireContext(), R.string.msg_camera_error, Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 Context context = getContext();
                 if (!photo.isFile()) {
                     AttachmentInput.deleteOwned(context, photo);
                     return;
                 }
 
-                boolean usable = Boolean.TRUE.equals(success) && photo.length() > 0L
-                        && context != null && pickerMatchesChat();
+                boolean usable = Boolean.TRUE.equals(success) && context != null && cameraMatchesChat();
                 if (usable) {
                     Uri photoUri;
                     try {
@@ -344,6 +347,16 @@ public class TextDoc extends Fragment {
         sessionManager.setListener(chatListener);
         previousComposerChat = savedInstanceState == null ? currentChatId
                 : savedInstanceState.getString("composerChat", currentChatId);
+        // Android can reclaim the process while the external camera owns the screen.
+        // Restore only its original chat, before ActivityResult delivers the capture.
+        if (savedInstanceState != null && screenOwner != null && sessionManager.getActiveChatId() == null
+                && pickerChat != null && pickerChat.equals(previousComposerChat)
+                && screenOwner.getUid().equals(savedInstanceState.getString("captureOwner"))
+                && restoreCameraFile() != null) {
+            sessionManager.setActiveChatId(pickerChat);
+            if (savedInstanceState.getBoolean("captureSaved")) sessionManager.markSavedChat();
+            else sessionManager.mergeLoadedMessages(java.util.Collections.emptyList());
+        }
         setupSessionManagement(getArguments());
         dictation = new OnDeviceDictation(binding);
         dictation.onLocalUnavailable(this::requestDictation);
@@ -511,6 +524,14 @@ public class TextDoc extends Fragment {
         audioPermission = new AudioPermission(this, (uri, name, size) -> enqueueFile(true, () -> prepareAttachment(uri, name, true, false)));
         docPermission = new DocPermission(this, (uri, name, size) -> enqueueFile(false, () -> prepareAttachment(uri, name, false, false)));
         dataPermission = new DataPermission(this, (uri, name, size) -> enqueueFile(false, () -> prepareAttachment(uri, name, false, true)));
+    }
+
+    private boolean cameraMatchesChat() {
+        return pickerMatchesChat() || (binding != null && (savedChatLoading || historyLoadFailed)
+                && currentChatId != null && currentChatId.equals(pickerChat)
+                && currentChatId.equals(sessionManager.getActiveChatId())
+                && sessionManager.delivery(currentChatId) == null && !sessionManager.isTemporary()
+                && screenOwner != null && screenOwner == FirebaseAuth.getInstance().getCurrentUser());
     }
 
     private boolean pickerMatchesChat() {
@@ -688,13 +709,18 @@ public class TextDoc extends Fragment {
             if (!job.begin()) return;
             byte[] image;
             try {
-                image = ImageUtil.processImage(context, uri);
+                image = fromCamera ? ImageUtil.processCapture(context, cameraFile)
+                        : ImageUtil.processImage(context, uri);
             } finally {
                 // The camera copy exists only for this capture and is never the user's gallery file.
                 job.release();
             }
             new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-                if (binding != screen || version != mediaVersion || !pickerMatchesChat()) return;
+                if (binding != screen || version != mediaVersion) return;
+                if (!(fromCamera ? cameraMatchesChat() : pickerMatchesChat())) {
+                    nextFile();
+                    return;
+                }
                 if (image == null || image.length == 0) {
                     screen.etMessage.setHint(R.string.hint_type_message);
                     if (isAdded()) {
@@ -1366,6 +1392,11 @@ public class TextDoc extends Fragment {
         super.onSaveInstanceState(state);
         state.putString("pickerChat", pickerChat);
         state.putInt("pickerCredits", pickerCredits);
+        if (pickerChat != null && screenOwner != null && pickerChat.equals(currentChatId)
+                && !sessionManager.isTemporary()) {
+            state.putString("captureOwner", screenOwner.getUid());
+            state.putBoolean("captureSaved", currentChatSaved);
+        }
         // A back-stack fragment can be saved before its view has been created.
         if (sessionManager != null && !sessionManager.isTemporary() && currentChatId != null)
             state.putString("composerChat", currentChatId);

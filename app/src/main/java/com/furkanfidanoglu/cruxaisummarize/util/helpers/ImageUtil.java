@@ -43,8 +43,6 @@ public final class ImageUtil {
     }
 
     private static byte[] processImage(Context context, Uri uri, int edge, long sourceLimit) {
-        Bitmap decoded = null;
-        Bitmap oriented = null;
         java.io.File file = null;
 
         try {
@@ -56,6 +54,36 @@ public final class ImageUtil {
                 if (stream == null) return null;
                 AttachmentInput.copyBounded(stream, output, sourceLimit);
             }
+            return decode(file, edge);
+        } catch (IOException | RuntimeException | OutOfMemoryError ignored) {
+            return null;
+        } finally {
+            if (file != null) file.delete();
+        }
+    }
+
+    /** The capture is already private. Its AttachmentJob owns deletion. */
+    @Nullable
+    public static byte[] processCapture(Context context, java.io.File file) {
+        if (file == null || !file.getName().startsWith("crux-camera-")
+                || !AttachmentInput.isOwnedCacheFile(context, file)) return null;
+        // Some camera providers finish flushing after RESULT_OK. Never wait on the UI thread.
+        long previous = -1;
+        for (int i = 0; i < 12 && file.isFile(); i++) {
+            long size = file.length();
+            if (size > MAX_SOURCE_BYTES) return null;
+            if (size > 0 && previous == size) return decode(file, MAX_DIMENSION);
+            previous = size;
+            try { Thread.sleep(80); }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); return null; }
+        }
+        return null;
+    }
+
+    private static byte[] decode(java.io.File file, int edge) {
+        Bitmap decoded = null;
+        Bitmap oriented = null;
+        try {
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(file.getPath(), bounds);
@@ -87,7 +115,6 @@ public final class ImageUtil {
         } catch (IOException | RuntimeException | OutOfMemoryError ignored) {
             return null;
         } finally {
-            if (file != null) file.delete();
             if (oriented != null && oriented != decoded && !oriented.isRecycled()) oriented.recycle();
             if (decoded != null && !decoded.isRecycled()) decoded.recycle();
         }

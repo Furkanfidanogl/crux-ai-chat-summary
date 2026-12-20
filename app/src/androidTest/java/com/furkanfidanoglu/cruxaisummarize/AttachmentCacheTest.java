@@ -157,6 +157,37 @@ public class AttachmentCacheTest {
         }
     }
 
+    @Test public void cameraRestoresChatAndDraftAfterSessionLoss() throws Exception {
+        org.junit.Assume.assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("localChat")));
+        var auth = com.google.firebase.auth.FirebaseAuth.getInstance(DemoFirebase.get());
+        com.google.android.gms.tasks.Tasks.await(auth.signInAnonymously(), 15, java.util.concurrent.TimeUnit.SECONDS);
+        var session = com.furkanfidanoglu.cruxaisummarize.util.managers.SessionManager.getInstance();
+        File camera = newCameraFile();
+        try (ActivityScenario<HomeActivity> screen = ActivityScenario.launch(HomeActivity.class)) {
+            TextDoc original = awaitTextDoc(screen);
+            String[] chat = {null};
+            setCameraPath(camera.getAbsolutePath());
+            screen.onActivity(a -> {
+                chat[0] = (String) field(original, "currentChatId");
+                assertTrue(chat[0] != null);
+                setField(original, "pickerChat", chat[0]);
+                ((android.widget.EditText) a.findViewById(R.id.etMessage)).setText("Draft 126");
+                session.clearSession();
+            });
+            screen.recreate();
+            TextDoc restored = awaitTextDoc(screen);
+            screen.onActivity(a -> {
+                assertEquals(chat[0], field(restored, "currentChatId"));
+                assertEquals(chat[0], field(restored, "pickerChat"));
+                assertEquals("Draft 126", ((android.widget.EditText) a.findViewById(R.id.etMessage)).getText().toString());
+            });
+        } finally {
+            camera.delete();
+            auth.signOut();
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(session::clearSession);
+        }
+    }
+
     @Test public void completedCameraCopyIsDecodedAndRemovedBeforeThePreview() throws Exception {
         org.junit.Assume.assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("localChat")));
         com.google.firebase.auth.FirebaseAuth auth = com.google.firebase.auth.FirebaseAuth.getInstance(DemoFirebase.get());
@@ -540,6 +571,27 @@ public class AttachmentCacheTest {
             field.set(target, value);
         } catch (ReflectiveOperationException failure) {
             throw new AssertionError(failure);
+        }
+    }
+    @Test public void captureWaitsForLateWriteAndRejectsUnownedFiles() throws Exception {
+        File photo = newCameraFile();
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(80, 60, android.graphics.Bitmap.Config.ARGB_8888);
+        java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            java.util.concurrent.Future<byte[]> result = executor.submit(() ->
+                    com.furkanfidanoglu.cruxaisummarize.util.helpers.ImageUtil.processCapture(context, photo));
+            SystemClock.sleep(180);
+            try (FileOutputStream out = new FileOutputStream(photo)) {
+                assertTrue(b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, out));
+            }
+            assertNotNull(result.get(4, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(photo.isFile());
+            assertEquals(null, com.furkanfidanoglu.cruxaisummarize.util.helpers.ImageUtil.processCapture(
+                    context, new File(context.getCacheDir(), "outside.jpg")));
+        } finally {
+            executor.shutdownNow();
+            photo.delete();
+            b.recycle();
         }
     }
 }
