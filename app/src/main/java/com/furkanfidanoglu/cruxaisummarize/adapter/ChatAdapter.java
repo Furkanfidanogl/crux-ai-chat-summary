@@ -640,7 +640,7 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             if (reveal != null) reveal.cancel();
             long elapsed = android.os.SystemClock.elapsedRealtime() - message.revealStart();
             reveal = null;
-            int duration = Math.min(5200, 230 + content.length() * 13);
+            int duration = Math.min(1650, 120 + content.length() * 5);
             var accessibility = itemView.getContext().getSystemService(android.view.accessibility.AccessibilityManager.class);
             if (content.isEmpty() || content.length() > 12000 || message.revealStart() == 0 || elapsed >= duration
                     || !android.animation.ValueAnimator.areAnimatorsEnabled()
