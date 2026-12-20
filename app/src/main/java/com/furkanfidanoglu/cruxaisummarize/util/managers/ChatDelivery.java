@@ -141,6 +141,10 @@ public final class ChatDelivery {
         this.message = message;
         appContext = context.getApplicationContext();
         this.history = ChatContext.recent(previous);
+        if (!temporary && !newChat && linkPrefix == null && "TEXT".equals(message.getType())
+                && chatId.equals(sessions.getActiveChatId())) {
+            ChatContext.includeLatestPage(history, previous);
+        }
         documents = !temporary && !newChat && linkPrefix == null && "TEXT".equals(message.getType())
                 && chatId.equals(sessions.getActiveChatId()) ? ChatContext.documentTurn(previous)
                 : java.util.Collections.emptyList();
@@ -216,6 +220,7 @@ public final class ChatDelivery {
                     main.post(() -> {
                         if (!current(version)) return;
                         pageText = result.text;
+                        message.cacheExcerpt(pageText);
                         prompt = linkPrefix + result.origin;
                         if (pageText.startsWith("[Partial page excerpt]")) {
                             prompt += "\nMention in the language of the summary that only part of the page was available.";

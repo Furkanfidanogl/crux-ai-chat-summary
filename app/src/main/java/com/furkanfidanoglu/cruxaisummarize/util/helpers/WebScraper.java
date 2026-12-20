@@ -138,7 +138,16 @@ public final class WebScraper {
                     try (InputStream in = partial
                             ? new java.io.ByteArrayInputStream(body.source().readByteArray(LIMIT))
                             : body.byteStream()) {
-                        text = extract(Jsoup.parse(in, type.charset() == null ? null : type.charset().name(), ""));
+                        Document doc = Jsoup.parse(in, type.charset() == null ? null : type.charset().name(), "");
+                        if (!partial && doc.body().text().length() < 240) {
+                            String copy = supplemental(doc, target, client, deadline);
+                            text = extract(doc);
+                            if (!copy.isEmpty()) {
+                                text += "\n[Public page data; some entries may not be visible on screen]\n" + copy;
+                            } else if (doc.body().text().isEmpty()) {
+                                throw new Problem(Failure.EMPTY);
+                            }
+                        } else text = extract(doc);
                     }
                 }
                 if (text.isEmpty()) throw new Problem(Failure.EMPTY);
@@ -154,6 +163,50 @@ public final class WebScraper {
         throw new Problem(Failure.REDIRECT);
     }
 
+    // A client-rendered shell may have no readable HTML. Read only public display
+    // fields from its own bounded entry module. Never execute page code or follow
+    // script redirects, import graphs, embedded links or API calls.
+    private static final java.util.regex.Pattern COPY = java.util.regex.Pattern.compile(
+            "(?:[,{]\\s*)\"?(title|app|headline|summary|description|intro|articleBody)\"?\\s*:\\s*\"([^\"\\\\\\r\\n]{3,1400})\"");
+
+    static String publicCopy(String source) {
+        java.util.regex.Matcher fields = COPY.matcher(source);
+        Set<String> seen = new HashSet<>();
+        StringBuilder out = new StringBuilder();
+        int prose = 0;
+        while (fields.find() && out.length() < 8000 && seen.size() < 80) {
+            String value = fields.group(2).trim();
+            if (value.contains("://") || value.contains("@") || value.contains("<")
+                    || value.contains("{") || value.contains("=>") || !seen.add(value)) continue;
+            if (value.length() >= 40 && value.contains(" ")) prose++;
+            out.append(value).append('\n');
+        }
+        return prose == 0 ? "" : out.toString().trim();
+    }
+
+    private static String supplemental(Document doc, HttpUrl base, Call.Factory client, long deadline) {
+        for (Element data : doc.select("script[type=application/ld+json],script#__NEXT_DATA__")) {
+            String copy = publicCopy(data.data());
+            if (!copy.isEmpty()) return copy;
+        }
+        for (Element script : doc.select("script[type=module][src],script[defer][src]")) {
+            HttpUrl asset = base.resolve(script.attr("src"));
+            if (asset == null || !asset.isHttps() || asset.port() != 443 || !asset.host().equals(base.host())
+                    || !asset.username().isEmpty() || !asset.password().isEmpty() || asset.query() != null
+                    || asset.toString().length() > 4096 || !asset.encodedPath().endsWith(".js")) continue;
+            Call call = client.newCall(new Request.Builder().url(asset).build());
+            call.timeout().deadlineNanoTime(Math.min(deadline, System.nanoTime() + TimeUnit.SECONDS.toNanos(4)));
+            try (Response response = call.execute()) {
+                ResponseBody body = response.body();
+                if (!response.isSuccessful() || body == null || body.contentType() == null
+                        || !"javascript".equals(body.contentType().subtype())
+                        || body.contentLength() > LIMIT || body.source().request(LIMIT + 1L)) return "";
+                return publicCopy(body.string());
+            } catch (IOException ignored) { return ""; }
+        }
+        return "";
+    }
+
     static String extract(Document doc) {
         doc.select("nav,footer,script,style,noscript,aside,.sidebar,.menu,.ad,.comments,.related,form,[hidden]").remove();
         Element best = null;
@@ -162,6 +215,8 @@ public final class WebScraper {
             int length = candidate.text().length();
             if (length > longest) { best = candidate; longest = length; }
         }
+        Element main = doc.selectFirst("main");
+        if (main != null && main.select("article").size() > 1) best = main;
         if (best == null) best = doc.selectFirst("main,#content,.entry-content,.post-body,.content");
         if (best == null) best = doc.body();
         Element heading = best.selectFirst("h1");

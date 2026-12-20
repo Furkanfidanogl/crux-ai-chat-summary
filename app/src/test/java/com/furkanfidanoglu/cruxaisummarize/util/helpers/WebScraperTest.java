@@ -95,4 +95,27 @@ public class WebScraperTest {
                         fixture(chain -> page(chain, mime, data).build())));
         assertEquals(expected, error.kind);
     }
+    @Test public void scriptShellReadsOnlyPublicCopyFromSameSite() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        String html = "<title>Portfolio</title><div id=root></div>"
+                + "<script type=module src='https://cdn.example/bad.js'></script>"
+                + "<script type=module src='/assets/index.js'></script>";
+        String script = "const data=[{title:\"Project A\",summary:\"A long public description of the first Android application.\","
+                + "password:\"SENSITIVE\"},{app:\"Project B\",summary:\"Another public description of a second application.\"}]";
+        WebScraper.Page result = WebScraper.read(WebScraper.normalize("site.example/?token=private"), fixture(chain -> {
+            calls.incrementAndGet();
+            assertEquals("site.example", chain.request().url().host());
+            if (chain.request().url().encodedPath().equals("/")) return page(chain, "text/html", html).build();
+            assertNull(chain.request().url().query());
+            return page(chain, "text/javascript", script).build();
+        }));
+        assertEquals(2, calls.get());
+        assertTrue(result.text.contains("Project A") && result.text.contains("Project B"));
+        assertFalse(result.text.contains("SENSITIVE") || result.text.contains("private"));
+    }
+
+    @Test public void articlesDoNotDropSiblingProjects() {
+        String text = WebScraper.extract(org.jsoup.Jsoup.parse("<main><article>Project one</article><article>Project two</article></main>"));
+        assertTrue(text.contains("one") && text.contains("two"));
+    }
 }

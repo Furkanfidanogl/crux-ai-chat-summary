@@ -15,6 +15,21 @@ import java.util.Map;
 import static org.junit.Assert.*;
 
 public class ChatContextTest {
+    @Test public void linkFollowUpKeepsQuotedCopyOutOfStoredHistory() {
+        MessageModel link = new MessageModel("link", "user", "https://site.example/", "LINK", null);
+        link.cacheExcerpt("Project Z" + repeated('x', 8100));
+        List<MessageModel> messages = new ArrayList<>(Arrays.asList(link));
+        List<Map<String,String>> payload = ChatContext.recent(messages);
+        ChatContext.includeLatestPage(payload, messages);
+        assertTrue(payload.get(0).get("text").contains("Project Z"));
+        assertEquals(8000, payload.get(0).get("text").length());
+        assertFalse(ChatContext.historyText(link).contains("Project Z"));
+        messages.add(new MessageModel("photo","user","photo","IMAGE",null));
+        payload = ChatContext.recent(messages);
+        ChatContext.includeLatestPage(payload, messages);
+        assertFalse(payload.toString().contains("Project Z"));
+    }
+
     @Test public void historyTitleHandlesOldTruncatedBoldAndKeepsCode() {
         assertEquals("Kısaca: Sofra Art…", ChatContext.historyTitle("Kısaca: **Sofra Art…"));
         assertEquals("Özet ve not", ChatContext.historyTitle("**Özet** ve **not**"));
