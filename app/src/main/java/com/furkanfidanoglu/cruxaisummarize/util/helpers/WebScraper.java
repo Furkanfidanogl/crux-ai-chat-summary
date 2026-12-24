@@ -139,15 +139,17 @@ public final class WebScraper {
                             ? new java.io.ByteArrayInputStream(body.source().readByteArray(LIMIT))
                             : body.byteStream()) {
                         Document doc = Jsoup.parse(in, type.charset() == null ? null : type.charset().name(), "");
+                        // Count readable content only, retaining structured data until the fallback runs.
+                        removePageChrome(doc);
                         if (!partial && doc.body().text().length() < 240) {
                             String copy = supplemental(doc, target, client, deadline);
-                            text = extract(doc);
+                            text = extractCleaned(doc);
                             if (!copy.isEmpty()) {
                                 text += "\n[Public page data; some entries may not be visible on screen]\n" + copy;
                             } else if (doc.body().text().isEmpty()) {
                                 throw new Problem(Failure.EMPTY);
                             }
-                        } else text = extract(doc);
+                        } else text = extractCleaned(doc);
                     }
                 }
                 if (text.isEmpty()) throw new Problem(Failure.EMPTY);
@@ -184,9 +186,20 @@ public final class WebScraper {
         return prose == 0 ? "" : out.toString().trim();
     }
 
+    // Only structured article bodies can exceed the short display-field limit.
+    private static final java.util.regex.Pattern ARTICLE = java.util.regex.Pattern.compile(
+            "\"articleBody\"\\s*:\\s*\"([^\"\\\\\\r\\n]{1401,8001}+)(?:\"|(?=[^\"\\\\\\r\\n]))");
+
     private static String supplemental(Document doc, HttpUrl base, Call.Factory client, long deadline) {
         for (Element data : doc.select("script[type=application/ld+json],script#__NEXT_DATA__")) {
-            String copy = publicCopy(data.data());
+            String source = data.data();
+            java.util.regex.Matcher article = ARTICLE.matcher(source);
+            if (article.find()) {
+                String body = article.group(1);
+                if (!body.contains("<") && !body.contains("{") && !body.contains("@")
+                        && !body.contains("://") && !body.contains("=>")) return body;
+            }
+            String copy = publicCopy(source);
             if (!copy.isEmpty()) return copy;
         }
         for (Element script : doc.select("script[type=module][src],script[defer][src]")) {
@@ -207,8 +220,17 @@ public final class WebScraper {
         return "";
     }
 
+    private static void removePageChrome(Document doc) {
+        doc.select("nav,footer,style,noscript,aside,.sidebar,.menu,.ad,.comments,.related,form,[hidden]").remove();
+    }
+
     static String extract(Document doc) {
-        doc.select("nav,footer,script,style,noscript,aside,.sidebar,.menu,.ad,.comments,.related,form,[hidden]").remove();
+        removePageChrome(doc);
+        return extractCleaned(doc);
+    }
+
+    private static String extractCleaned(Document doc) {
+        doc.select("script").remove();
         Element best = null;
         int longest = 0;
         for (Element candidate : doc.select("article")) {

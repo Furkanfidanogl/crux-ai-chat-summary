@@ -118,4 +118,26 @@ public class WebScraperTest {
         String text = WebScraper.extract(org.jsoup.Jsoup.parse("<main><article>Project one</article><article>Project two</article></main>"));
         assertTrue(text.contains("one") && text.contains("two"));
     }
+
+    @Test public void navigationDoesNotMaskStructuredArticle() throws Exception {
+        String article = "A useful story about local art and small studios in the city.";
+        String html = "<nav>" + String.join("", Collections.nCopies(60, "Menu ")) + "</nav>"
+                + "<main></main><script type='application/ld+json'>{\"articleBody\":\"" + article + "\"}</script>";
+        WebScraper.Page result = WebScraper.read(WebScraper.normalize("site.example"),
+                fixture(chain -> page(chain, "text/html", html).build()));
+        assertTrue(result.text.contains(article));
+        assertFalse(result.text.contains("Menu"));
+    }
+
+    @Test public void longStructuredArticleGetsBoundedExcerpt() throws Exception {
+        String article = String.join("", Collections.nCopies(500, "A small town newspaper. "));
+        String html = "<script type='application/ld+json'>{\"articleBody\":\"" + article
+                + "\",\"password\":\"PRIVATE\"}</script>";
+        WebScraper.Page result = WebScraper.read(WebScraper.normalize("site.example"),
+                fixture(chain -> page(chain, "text/html", html).build()));
+        assertTrue(result.text.startsWith("[Partial page excerpt]"));
+        assertTrue(result.text.contains("town newspaper"));
+        assertTrue(result.text.length() <= 8000);
+        assertFalse(result.text.contains("PRIVATE"));
+    }
 }
