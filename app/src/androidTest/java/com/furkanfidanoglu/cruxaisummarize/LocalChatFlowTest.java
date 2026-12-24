@@ -1055,6 +1055,16 @@ public class LocalChatFlowTest {
             waitFor(screen, activity -> activity.hasWindowFocus() && activity.findViewById(R.id.conversationArt).isShown());
             screen.onActivity(activity -> activity.findViewById(R.id.btnAttach).performClick());
             var target = androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withId(R.id.conversationArt));
+            // Opening attachments shortens the welcome scroll area on compact screens.
+            // Bring the actual card into view before testing the outside tap.
+            waitFor(screen, activity -> {
+                android.view.ViewGroup welcome = activity.findViewById(R.id.layoutEmptyState);
+                if (welcome.isLayoutRequested() || welcome.getHeight() == 0) return false;
+                welcome.scrollTo(0, welcome.getChildAt(0).getHeight());
+                android.view.View card = activity.findViewById(R.id.conversationArt);
+                android.graphics.Rect visible = new android.graphics.Rect();
+                return card.getGlobalVisibleRect(visible) && visible.height() == card.getHeight();
+            });
             target.perform(androidx.test.espresso.action.ViewActions.click());
             screen.onActivity(activity -> {
                 assertFalse(activity.findViewById(R.id.layoutAttachments).isShown());

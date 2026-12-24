@@ -232,7 +232,15 @@ public class AttachmentMenuTest {
             });
             if (!wasAirplane) shell(instrumentation, "cmd connectivity airplane-mode disable");
             if (wasWifi) shell(instrumentation, "svc wifi enable");
+            // Android can spend longer reconnecting than the UI should take to react.
+            waitFor(screen, activity -> {
+                var manager = activity.getSystemService(android.net.ConnectivityManager.class);
+                var caps = manager.getNetworkCapabilities(manager.getActiveNetwork());
+                return caps != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+            }, 45_000);
             waitFor(screen, activity -> !activity.findViewById(R.id.connectionNotice).isShown());
+            screen.onActivity(activity -> assertEquals("Offline synthetic draft",
+                    activity.<android.widget.EditText>findViewById(R.id.etMessage).getText().toString()));
         } finally {
             if (!wasAirplane) shell(instrumentation, "cmd connectivity airplane-mode disable");
             if (wasWifi) shell(instrumentation, "svc wifi enable");
@@ -250,7 +258,11 @@ public class AttachmentMenuTest {
     }
 
     private static void waitFor(ActivityScenario<HomeActivity> screen, Predicate<HomeActivity> condition) {
-        long deadline = SystemClock.elapsedRealtime() + 10_000;
+        waitFor(screen, condition, 10_000);
+    }
+
+    private static void waitFor(ActivityScenario<HomeActivity> screen, Predicate<HomeActivity> condition, long timeoutMs) {
+        long deadline = SystemClock.elapsedRealtime() + timeoutMs;
         boolean[] ready = {false};
         do {
             screen.onActivity(activity -> ready[0] = condition.test(activity));

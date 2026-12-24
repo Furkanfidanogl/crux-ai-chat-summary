@@ -64,13 +64,24 @@ public class AccountLifecycleTest {
                 // With no Google account the chooser opens a nested add-account flow.
                 // Only back out of Google windows and wait for the cancellation callback.
                 long deadline = android.os.SystemClock.elapsedRealtime() + 15000;
+                // Google can replace its chooser while the previous Back is still in flight.
+                // Never send another Back to a transient window over the login screen.
                 long nextBack = 0;
+                int window = -1;
+                long stableSince = 0;
                 boolean[] ready = {false};
                 while (android.os.SystemClock.elapsedRealtime() < deadline) {
                     long now = android.os.SystemClock.elapsedRealtime();
-                    if (pickerFocused(automation) && now >= nextBack) {
+                    var focused = automation.getRootInActiveWindow();
+                    int id = focused != null && "com.google.android.gms".equals(focused.getPackageName())
+                            ? focused.getWindowId() : -1;
+                    if (id != window) {
+                        window = id;
+                        stableSince = now;
+                    }
+                    if (id != -1 && now - stableSince >= 750 && now >= nextBack) {
                         automation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
-                        nextBack = now + 1500;
+                        nextBack = android.os.SystemClock.elapsedRealtime() + 2500;
                     }
                     // ActivityScenario has no stable state during the STARTED transition.
                     var root = automation.getRootInActiveWindow();
