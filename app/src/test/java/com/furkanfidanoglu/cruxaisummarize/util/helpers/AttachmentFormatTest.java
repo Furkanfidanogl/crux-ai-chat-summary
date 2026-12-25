@@ -61,6 +61,9 @@ public class AttachmentFormatTest {
                 AttachmentFormat.identify("report.xls", "application/vnd.ms-excel", false));
         assertEquals(AttachmentFormat.CSV,
                 AttachmentFormat.identify("report.csv", "text/plain", false));
+        assertEquals(AttachmentFormat.AAC, AttachmentFormat.identify("sample.aac", "audio/aac-adts", true));
+        assertNull(AttachmentFormat.identify("sample.mp3", "audio/aac-adts", true));
+        assertNull(AttachmentFormat.identify("sample.aac", "audio/aac-adts", false));
         assertEquals(AttachmentFormat.MP3, AttachmentFormat.identify("track.mp3", "audio/mpeg", true));
         assertEquals(AttachmentFormat.OGG, AttachmentFormat.identify("track.oga", "audio/ogg", true));
         assertEquals(AttachmentFormat.M4A, AttachmentFormat.identify("track.m4a", "audio/mp4", true));

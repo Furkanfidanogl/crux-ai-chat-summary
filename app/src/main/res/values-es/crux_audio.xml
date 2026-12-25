@@ -4,4 +4,5 @@
     <string name="crux_audio_pause">Pausar audio</string>
     <string name="crux_audio_loading">Cargando audio</string>
     <string name="crux_audio_error">No se pudo reproducir el audio</string>
+    <string name="crux_audio_unreadable">No se pudo reconocer la voz. Elige una grabación con voz clara.</string>
 </resources>

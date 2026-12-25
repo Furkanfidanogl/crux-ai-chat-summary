@@ -4,4 +4,5 @@
     <string name="crux_audio_pause">Pause audio</string>
     <string name="crux_audio_loading">Audio is loading</string>
     <string name="crux_audio_error">Audio couldn’t play</string>
+    <string name="crux_audio_unreadable">No readable speech was found. Choose a recording with clear speech.</string>
 </resources>

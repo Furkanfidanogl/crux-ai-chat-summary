@@ -31,7 +31,7 @@ public final class AudioPermission {
         audioPickerLauncher.launch(new String[]{
                 "audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave",
                 "audio/vnd.wave", "audio/mp4", "audio/m4a", "audio/x-m4a", "audio/aac",
-                "audio/aacp", "audio/x-aac", "audio/flac", "audio/x-flac", "audio/ogg",
+                "audio/aac-adts", "audio/aacp", "audio/x-aac", "audio/flac", "audio/x-flac", "audio/ogg",
                 "application/ogg"
         });
     }

@@ -143,7 +143,7 @@ public final class ChatDelivery {
         this.history = ChatContext.recent(previous);
         if (!temporary && !newChat && linkPrefix == null && "TEXT".equals(message.getType())
                 && chatId.equals(sessions.getActiveChatId())) {
-            ChatContext.includeLatestPage(history, previous);
+            ChatContext.includeLatestExcerpt(history, previous);
         }
         documents = !temporary && !newChat && linkPrefix == null && "TEXT".equals(message.getType())
                 && chatId.equals(sessions.getActiveChatId()) ? ChatContext.documentTurn(previous)
@@ -336,10 +336,12 @@ public final class ChatDelivery {
         GeminiClient.getInstance().sendMessage(resources, owner, message.getId(), question, pageText, batch == null ? parts.get(0).url : null,
                 message.getType(), history, memory == null ? null : memory.getText(), summaryPreferences, temporary, batch,
                 () -> !current(version), new GeminiClient.GeminiCallback() {
-                    @Override public void onSuccess(String response, String modelVersion) {
+                    @Override public void onSuccess(String response, String modelVersion, String excerpt) {
                         main.post(() -> {
                             if (!current(version)) return;
                             pageText = null;
+                            if (!temporary && "AUDIO".equals(message.getType()) && ChatContext.hasText(excerpt))
+                                message.cacheExcerpt(excerpt);
                             reply = new MessageModel(message.getId() + "-reply", "model",
                                     response, "TEXT", Timestamp.now());
                             reply.setModelVersion(modelVersion);

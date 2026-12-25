@@ -155,7 +155,7 @@ public enum AttachmentFormat {
                 return mime.equals("audio/x-wav") || mime.equals("audio/wave")
                         || mime.equals("audio/vnd.wave");
             case AAC:
-                return mime.equals("audio/aacp") || mime.equals("audio/x-aac");
+                return mime.equals("audio/aac-adts") || mime.equals("audio/aacp") || mime.equals("audio/x-aac");
             case M4A:
                 return mime.equals("audio/x-m4a") || mime.equals("application/mp4")
                         || mime.equals("audio/mp4");

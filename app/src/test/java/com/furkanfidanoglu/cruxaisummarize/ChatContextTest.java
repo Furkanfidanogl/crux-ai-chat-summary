@@ -15,18 +15,36 @@ import java.util.Map;
 import static org.junit.Assert.*;
 
 public class ChatContextTest {
+    @Test public void audioFollowUpUsesOnlyTheLatestInMemoryExcerpt() {
+        MessageModel audio = new MessageModel("audio", "user", "Question", "AUDIO", null);
+        List<MessageModel> messages = new ArrayList<>(Arrays.asList(audio));
+        List<Map<String,String>> payload = ChatContext.recent(messages);
+        ChatContext.includeLatestExcerpt(payload, messages);
+        assertTrue(payload.get(0).get("text").contains("audio unavailable"));
+        audio.cacheExcerpt("private phrase" + repeated('a', 8100));
+        payload = ChatContext.recent(messages);
+        ChatContext.includeLatestExcerpt(payload, messages);
+        assertTrue(payload.get(0).get("text").contains("private phrase"));
+        assertEquals(8000, payload.get(0).get("text").length());
+        assertFalse(ChatContext.historyText(audio).contains("private phrase"));
+        messages.add(new MessageModel("next", "user", "Photo", "IMAGE", null));
+        payload = ChatContext.recent(messages);
+        ChatContext.includeLatestExcerpt(payload, messages);
+        assertFalse(payload.get(0).get("text").contains("private phrase"));
+    }
+
     @Test public void linkFollowUpKeepsQuotedCopyOutOfStoredHistory() {
         MessageModel link = new MessageModel("link", "user", "https://site.example/", "LINK", null);
         link.cacheExcerpt("Project Z" + repeated('x', 8100));
         List<MessageModel> messages = new ArrayList<>(Arrays.asList(link));
         List<Map<String,String>> payload = ChatContext.recent(messages);
-        ChatContext.includeLatestPage(payload, messages);
+        ChatContext.includeLatestExcerpt(payload, messages);
         assertTrue(payload.get(0).get("text").contains("Project Z"));
         assertEquals(8000, payload.get(0).get("text").length());
         assertFalse(ChatContext.historyText(link).contains("Project Z"));
         messages.add(new MessageModel("photo","user","photo","IMAGE",null));
         payload = ChatContext.recent(messages);
-        ChatContext.includeLatestPage(payload, messages);
+        ChatContext.includeLatestExcerpt(payload, messages);
         assertFalse(payload.toString().contains("Project Z"));
     }
 

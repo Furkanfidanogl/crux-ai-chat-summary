@@ -112,8 +112,10 @@ public final class GeminiClient {
                                 resources.getString(R.string.error_empty)));
                     } else {
                         Object model = ((Map<?, ?>) data).get("modelVersion");
+                        Object excerpt = ((Map<?, ?>) data).get("audioExcerpt");
                         notifySuccess(callback, (String) response,
-                                model instanceof String ? ChatContext.clip((String) model, 120) : null);
+                                model instanceof String ? ChatContext.clip((String) model, 120) : null,
+                                excerpt instanceof String ? ChatContext.clip((String) excerpt, 8000) : null);
                     }
                 })
                 .addOnFailureListener(executor, error -> {
@@ -128,7 +130,7 @@ public final class GeminiClient {
                                 delay, TimeUnit.MILLISECONDS);
                     } else {
                         activeRequests.decrementAndGet();
-                        notifyError(callback, mapToFriendlyException(resources, error));
+                        notifyError(callback, mapToFriendlyException(resources, error, "AUDIO".equals(payload.get("mediaType"))));
                     }
                 });
     }
@@ -159,7 +161,7 @@ public final class GeminiClient {
     }
 
     // ─── ERROR MAPPING ──────────────────────────────────────────
-    private GeminiException mapToFriendlyException(android.content.res.Resources resources, Throwable t) {
+    private GeminiException mapToFriendlyException(android.content.res.Resources resources, Throwable t, boolean audio) {
         if (t instanceof FirebaseFunctionsException) {
             FirebaseFunctionsException ffe = (FirebaseFunctionsException) t;
             Object errorDetails = ffe.getDetails();
@@ -168,6 +170,10 @@ public final class GeminiClient {
 
             switch (ffe.getCode()) {
                 case INVALID_ARGUMENT:
+                    if (audio && serverMsg.equals("provider_rejected_input")) {
+                        return new GeminiException(GeminiErrorType.UNKNOWN,
+                                resources.getString(R.string.crux_audio_unreadable));
+                    }
                     if (serverMsg.contains("media")) {
                         return new GeminiException(GeminiErrorType.UNKNOWN,
                                 resources.getString(serverMsg.contains("too_large")
@@ -262,9 +268,9 @@ public final class GeminiClient {
         return s == null ? "" : s.toLowerCase(Locale.US);
     }
 
-    private void notifySuccess(GeminiCallback callback, String response, String modelVersion) {
+    private void notifySuccess(GeminiCallback callback, String response, String modelVersion, String excerpt) {
         try {
-            callback.onSuccess(response, modelVersion);
+            callback.onSuccess(response, modelVersion, excerpt);
         } catch (RuntimeException callbackError) {
             Log.e(TAG, "Success callback failed");
         }
@@ -279,7 +285,7 @@ public final class GeminiClient {
     }
 
     public interface GeminiCallback {
-        void onSuccess(String response, String modelVersion);
+        void onSuccess(String response, String modelVersion, String excerpt);
 
         void onError(Throwable t);
     }
