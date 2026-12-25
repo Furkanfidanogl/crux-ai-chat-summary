@@ -12,8 +12,8 @@ android {
         applicationId = "com.furkanfidanoglu.cruxaisummarize"
         minSdk = 26
         targetSdk = 36
-        versionCode = 127
-        versionName = "3.1.8"
+        versionCode = 128
+        versionName = "3.1.9"
 
         testInstrumentationRunner = "com.furkanfidanoglu.cruxaisummarize.LocalRunner"
     }
