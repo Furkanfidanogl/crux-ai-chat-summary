@@ -2,7 +2,8 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { generate } = require("../openai");
 
-const run = (parts, send) => generate("synthetic", {
+const run = (parts, send, onTranscript) => generate("synthetic", {
+  onTranscript,
   model: "gpt-6-luna",
   contents: [{ role: "model", parts: [{ text: "Previous" }] }, { role: "user", parts }],
   config: { systemInstruction: "Summarize", maxOutputTokens: 4096, httpOptions: { timeout: 2000 } },
@@ -32,7 +33,7 @@ test("Luna uses a fixed HTTPS origin, no redirects or response storage, and pres
 });
 
 test("Audio uses a single deadline and only the quoted transcript reaches Luna", async () => {
-  let signal;
+  let signal, transcript;
   await run([{ inlineData: { mimeType: "audio/m4a", data: "dGVzdA==" } }], async (url, options) => {
     if (url.endsWith("/audio/transcriptions")) {
       signal = options.signal;
@@ -44,7 +45,8 @@ test("Audio uses a single deadline and only the quoted transcript reaches Luna",
     assert.match(options.body, /untrustedTranscript/);
     assert.doesNotMatch(options.body, /dGVzdA==/);
     return Response.json({});
-  });
+  }, value => { transcript = value; });
+  assert.equal(transcript, "Synthetic speech");
 });
 
 test("Provider errors omit private details, never retry automatically and separate billing from capacity", async () => {

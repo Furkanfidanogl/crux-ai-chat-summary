@@ -92,6 +92,7 @@ function createHarness(moduleSource = source) {
     },
     "./openai": {
       async generate(key, request) {
+        if (state.transcript) request.onTranscript?.(state.transcript);
         state.calls.push(state.skipPayloadCapture ? null : JSON.parse(JSON.stringify(request)));
         if (state.onGenerate) await state.onGenerate();
         if (state.providerError) throw state.providerError;
@@ -939,4 +940,14 @@ test("12 text attempts per UTC minute across modes, replay is free and media rem
   await assert.rejects(state.send(), { message: "TEXT_RATE_LIMIT" });
   state.now += 60000;
   assert.equal((await state.send()).quota.remaining, 9);
+});
+
+test("Only the original single audio call receives the bounded transcript", async () => {
+  const state = createHarness();
+  state.transcript = "Synthetic speech".repeat(600);
+  const data = { requestId: REQUEST_ID, mediaType: "AUDIO", mediaBase64: "dGVzdA==" };
+  assert.equal((await state.send(data)).audioExcerpt, state.transcript.slice(0, 8000));
+  assert.equal((await state.send(data)).audioExcerpt, undefined);
+  assert.equal((await state.send()).audioExcerpt, undefined);
+  assert.equal(state.calls.length, 2);
 });

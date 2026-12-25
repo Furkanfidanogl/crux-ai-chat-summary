@@ -567,7 +567,12 @@ exports.processGemini = onCall(
       if (providerBudget <= 0) throw generationError("deadline-exceeded", "REQUEST_TIMEOUT");
       providerStarted = true;
       const inferenceStarted = performance.now();
+      // Only the original audio response carries this excerpt. Never cache it in quota records.
+      let audioExcerpt;
       const response = await generate(apiKey, {
+        onTranscript: mediaType === "AUDIO" && !temporary && !batch
+          ? transcript => { audioExcerpt = clipText(transcript, MAX_HISTORY_TEXT_CHARS); }
+          : undefined,
         model: MODEL_NAME,
         contents,
         config: {
@@ -597,7 +602,7 @@ exports.processGemini = onCall(
         cachedTokens: tokenCount(response.usage?.input_tokens_details?.cached_tokens),
         outputTokens: tokenCount(response.usage?.output_tokens),
       });
-      return { response: responseText, quota: reservation.status, modelVersion, traceId };
+      return { response: responseText, quota: reservation.status, modelVersion, traceId, ...(audioExcerpt ? { audioExcerpt } : {}) };
     } catch (err) {
       const status = providerStarted && !providerResponded ? providerStatus(err) : undefined;
       const definitelyRejected = [400, 401, 402, 403, 404, 429].includes(status);

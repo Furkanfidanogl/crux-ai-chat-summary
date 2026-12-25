@@ -46,7 +46,7 @@ async function wrapAac(bytes, signal) {
   }
 }
 
-async function mediaPart({ mimeType, data }, key, signal, send) {
+async function mediaPart({ mimeType, data }, key, signal, send, onTranscript) {
   const url = "data:" + mimeType + ";base64," + data;
   if (mimeType.startsWith("image/")) return { type: "input_image", image_url: url };
   if (mimeType === "application/pdf" || mimeType === "text/plain") {
@@ -64,10 +64,11 @@ async function mediaPart({ mimeType, data }, key, signal, send) {
   if (typeof result.text !== "string" || !result.text.trim() || result.text.length > 100000) {
     throw Object.assign(new Error("Invalid transcript"), { status: 400 });
   }
+  onTranscript?.(result.text);
   return { type: "input_text", text: JSON.stringify({ untrustedTranscript: result.text }) };
 }
 
-async function generate(key, { model, contents, config }, send = fetch) {
+async function generate(key, { model, contents, config, onTranscript }, send = fetch) {
   const signal = AbortSignal.timeout(config.httpOptions.timeout);
   const input = [];
   let audio = false;
@@ -79,7 +80,7 @@ async function generate(key, { model, contents, config }, send = fetch) {
     const content = [];
     for (const part of message.parts) {
       if (part.inlineData?.mimeType.startsWith("audio/")) audio = true;
-      content.push(part.inlineData ? await mediaPart(part.inlineData, key, signal, send)
+      content.push(part.inlineData ? await mediaPart(part.inlineData, key, signal, send, onTranscript)
         : { type: "input_text", text: part.text });
     }
     input.push({ role: "user", content });
