@@ -1,5 +1,6 @@
 package com.furkanfidanoglu.cruxaisummarize.util.managers;
 
+import com.furkanfidanoglu.cruxaisummarize.MyApp;
 import com.furkanfidanoglu.cruxaisummarize.data.model.MessageModel;
 import com.furkanfidanoglu.cruxaisummarize.data.model.ConversationMemory;
 
@@ -18,8 +19,7 @@ public final class SessionManager {
 
     public boolean supportsTemporary() {
         String project = com.google.firebase.FirebaseApp.getInstance().getOptions().getProjectId();
-        return (com.furkanfidanoglu.cruxaisummarize.BuildConfig.DEBUG && "demo-crux-p02".equals(project))
-                || "cruxai-summarize".equals(project);
+        return "cruxai-summarize".equals(project) || MyApp.isLocalDemo();
     }
 
     public void beginTemporary() {

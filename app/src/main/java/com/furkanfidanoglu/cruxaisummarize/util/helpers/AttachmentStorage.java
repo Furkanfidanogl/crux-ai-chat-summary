@@ -1,5 +1,7 @@
 package com.furkanfidanoglu.cruxaisummarize.util.helpers;
 
+import com.furkanfidanoglu.cruxaisummarize.BuildConfig;
+
 import java.io.UnsupportedEncodingException;
 import java.net.URI;
 import java.net.URLDecoder;
@@ -51,7 +53,7 @@ public final class AttachmentStorage {
                 String scheme = uri.getScheme();
                 boolean production = "https".equalsIgnoreCase(scheme)
                         && "firebasestorage.googleapis.com".equalsIgnoreCase(uri.getRawAuthority());
-                boolean demo = expectedBucket.startsWith("demo-") && "http".equals(scheme)
+                boolean demo = BuildConfig.DEBUG && expectedBucket.startsWith("demo-") && "http".equals(scheme)
                         && "127.0.0.1:9199".equals(uri.getRawAuthority());
                 if (!production && !demo) return null;
                 String marker = "/v0/b/" + expectedBucket + "/o/";

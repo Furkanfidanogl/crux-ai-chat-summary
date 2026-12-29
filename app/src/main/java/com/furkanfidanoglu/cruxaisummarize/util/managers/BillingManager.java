@@ -1,5 +1,6 @@
 package com.furkanfidanoglu.cruxaisummarize.util.managers;
 
+import com.furkanfidanoglu.cruxaisummarize.MyApp;
 import android.app.Activity;
 import android.content.Context;
 import android.os.Handler;
@@ -69,7 +70,7 @@ public final class BillingManager implements PurchasesUpdatedListener {
     }
 
     private void connect() {
-        if ("demo-crux-p02".equals(com.google.firebase.FirebaseApp.getInstance().getOptions().getProjectId())) {
+        if (MyApp.isLocalDemo()) {
             report("PLAY_UNAVAILABLE");
             return;
         }

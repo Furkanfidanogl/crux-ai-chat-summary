@@ -23,6 +23,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.navigation.NavController;
 import androidx.navigation.fragment.NavHostFragment;
 
+import com.furkanfidanoglu.cruxaisummarize.MyApp;
 import com.furkanfidanoglu.cruxaisummarize.R;
 import com.furkanfidanoglu.cruxaisummarize.util.helpers.BaseActivity;
 import com.furkanfidanoglu.cruxaisummarize.util.managers.FirebaseDBManager;
@@ -115,8 +116,7 @@ public class HomeActivity extends BaseActivity {
 
         FirebaseAuth auth = FirebaseAuth.getInstance();
         sessionOwner = auth.getCurrentUser();
-        boolean demo = "demo-crux-p02".equals(
-                com.google.firebase.FirebaseApp.getInstance().getOptions().getProjectId());
+        boolean demo = MyApp.isLocalDemo();
         if (sessionOwner == null && !demo) {
             leaveHome(true);
             return;
