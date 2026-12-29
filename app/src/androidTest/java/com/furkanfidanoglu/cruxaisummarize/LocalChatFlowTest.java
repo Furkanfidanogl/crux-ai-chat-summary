@@ -762,21 +762,23 @@ public class LocalChatFlowTest {
 
     @Test public void plansAndProfileRecoverFromAnOfflineRequest() throws Exception {
         assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("localChat")));
-        assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("airplaneProbe")));
+        // Always exercise offline recovery with the local backend. Changing the whole device's
+        // radios is an additional opt-in check, never a requirement on a shared phone.
+        boolean airplane = "true".equals(InstrumentationRegistry.getArguments().getString("airplaneProbe"));
         FirebaseApp app = configureLocalFirebase();
         FirebaseAuth auth = FirebaseAuth.getInstance(app);
         FirebaseFirestore db = FirebaseFirestore.getInstance(app);
         createDemoAccount(auth);
         String scenario = UUID.randomUUID().toString();
         fixture(scenario, "usage-offline");
-        boolean wasAirplane = android.provider.Settings.Global.getInt(
+        boolean switchRadios = airplane && android.provider.Settings.Global.getInt(
                 InstrumentationRegistry.getInstrumentation().getTargetContext().getContentResolver(),
-                android.provider.Settings.Global.AIRPLANE_MODE_ON, 0) == 1;
+                android.provider.Settings.Global.AIRPLANE_MODE_ON, 0) == 0;
         var instrumentation = InstrumentationRegistry.getInstrumentation();
         try (ActivityScenario<HomeActivity> screen = ActivityScenario.launch(HomeActivity.class)) {
             await(db.disableNetwork(), 10, TimeUnit.SECONDS);
             var automation = instrumentation.getUiAutomation();
-            if (!wasAirplane) try (var shell = new android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            if (switchRadios) try (var shell = new android.os.ParcelFileDescriptor.AutoCloseInputStream(
                     automation.executeShellCommand("cmd connectivity airplane-mode enable"))) {
                 shell.readAllBytes();
             }
@@ -803,13 +805,13 @@ public class LocalChatFlowTest {
                         activity.getString(R.string.label_plan_free), 10, 10).contentEquals(status.getText());
             });
         } finally {
-            fixture(scenario, "usage-online");
-            if (!wasAirplane) try (var shell = new android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation
+            if (switchRadios) try (var shell = new android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation
                     .getUiAutomation().executeShellCommand("cmd connectivity airplane-mode disable"))) {
                 shell.readAllBytes();
             }
             await(db.enableNetwork(), 10, TimeUnit.SECONDS);
             auth.signOut();
+            fixture(scenario, "usage-online");
         }
     }
 

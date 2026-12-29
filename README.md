@@ -62,15 +62,13 @@ npm --prefix functions test
 bash gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
 ```
 
-3. For integration tests, install the Firebase CLI and use the local demo project. The emulator suite needs a compatible Java runtime.
+3. For integration tests, install the Firebase CLI and a compatible Java runtime. Run the local suite from the repository root.
 
 ```sh
-firebase emulators:exec --config firebase.local.json --project demo-crux-p02 \
-  --only auth,firestore,storage \
-  'cd functions && STORAGE_EMULATOR_HOST=http://127.0.0.1:9199 node --test test/*.test.cjs'
+sh scripts/test-firebase.sh
 ```
 
-The demo project uses synthetic data. Building a debug APK alone does not configure a live backend. Use a dedicated test device or emulator for instrumentation.
+Each run uses synthetic data and a private temporary directory for Storage. Stop any process using the same local ports first. Building a debug APK alone does not configure a live backend. Use a dedicated test device or emulator for instrumentation.
 
 ## Security
 

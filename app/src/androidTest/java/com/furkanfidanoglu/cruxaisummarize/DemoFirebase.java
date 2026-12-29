@@ -34,7 +34,11 @@ public final class DemoFirebase {
                 .build();
         FirebaseApp app = FirebaseApp.initializeApp(
                 context, options);
-        FirebaseAuth.getInstance(app).useEmulator("127.0.0.1", 9099);
+        FirebaseAuth auth = FirebaseAuth.getInstance(app);
+        auth.useEmulator("127.0.0.1", 9099);
+        // The device can outlive a restarted demo server. Never carry a stale synthetic
+        // user into the first activity and trigger a redirect during its initial layout.
+        if (auth.getCurrentUser() != null) auth.signOut();
         FirebaseFirestore.getInstance(app).setFirestoreSettings(
                 new com.google.firebase.firestore.FirebaseFirestoreSettings.Builder()
                         .setLocalCacheSettings(com.google.firebase.firestore.MemoryCacheSettings.newBuilder().build())

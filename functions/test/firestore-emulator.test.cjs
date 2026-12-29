@@ -150,6 +150,52 @@ const { deleteAccount } = require("../account-deletion");
 const demoStorage = process.env.STORAGE_EMULATOR_HOST === "http://127.0.0.1:9199";
 const demoAuth = process.env.FIREBASE_AUTH_EMULATOR_HOST === "127.0.0.1:9099";
 
+// Shared by the production-compatible rules and the next ruleset. Run only against the demo.
+test("Both rulesets isolate chats, server records and attachments across accounts and deletion",
+    { skip: !local || !demoStorage, timeout: 30000 }, async () => {
+      const bucketName = project + ".appspot.com";
+      const app = initializeApp({ projectId: project, storageBucket: bucketName }, randomUUID());
+      const db = getFirestore(app);
+      const uid = randomUUID(), other = randomUUID();
+      const chat = "users/" + uid + "/chats/demo";
+      const entry = { title: { stringValue: "Local sample" } };
+      const marker = "cruxDeletions/" + uid;
+      const file = require("firebase-admin/storage").getStorage(app).bucket()
+          .file("uploads/" + uid + "/demo/" + randomUUID() + ".txt");
+      const storage = async (id, method) => {
+        const url = process.env.STORAGE_EMULATOR_HOST + "/v0/b/" + bucketName + "/o/" + encodeURIComponent(file.name);
+        const result = await fetch(url, { method, headers: { Authorization: "Firebase " + clientToken(id) },
+          redirect: "error", signal: AbortSignal.timeout(8000) });
+        await result.body?.cancel();
+        return result.status;
+      };
+      try {
+        assert.equal((await client(chat, uid, "PATCH", entry)).status, 200);
+        assert.equal((await client(chat, uid, "GET")).status, 200);
+        for (const method of ["GET", "PATCH", "DELETE"]) {
+          assert.equal((await client(chat, other, method, method === "PATCH" ? entry : null)).status, 403);
+        }
+        for (const path of [marker, "cruxEntitlements/" + uid, "cruxQuota/" + uid + "/days/demo"]) {
+          assert.equal((await client(path, uid, "PATCH", entry)).status, 403);
+        }
+        await file.save("Demo", { resumable: false, contentType: "text/plain" });
+        assert.equal(await storage(uid, "GET"), 200);
+        assert.equal(await storage(other, "GET"), 403);
+        assert.equal(await storage(other, "DELETE"), 403);
+        await db.doc(marker).set({ stage: "storage" });
+        assert.equal((await client(chat, uid, "PATCH", entry)).status, 403);
+        assert.equal((await client(chat, uid, "DELETE")).status, 403);
+        assert.equal(await storage(uid, "DELETE"), 403);
+        assert.equal((await file.exists())[0], true);
+      } finally {
+        await file.delete({ ignoreNotFound: true });
+        await db.doc(chat).delete();
+        await db.doc(marker).delete();
+        await db.terminate();
+        await deleteApp(app);
+      }
+    });
+
 test("Deletion requires fresh confirmation even with a signed-in account", async () => {
   for (const [confirm, age] of [[false, 0], ["local", 3600], ["different", 0]]) {
     await assert.rejects(deleteAccount({ auth: { uid: "local", token: {
