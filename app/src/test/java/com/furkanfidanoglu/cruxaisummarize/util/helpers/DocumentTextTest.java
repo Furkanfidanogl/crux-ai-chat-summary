@@ -309,6 +309,17 @@ public class DocumentTextTest {
         assertTrue("line budget: " + lines, lines <= DocumentText.MAX_ROWS + 4);
     }
 
+    @Test public void spreadsheetCannotSkipArchiveChecksByUsingTheBinaryWorkbookType() throws Exception {
+        File file = files.newFile("workbook.xls");
+        try (Workbook book = new XSSFWorkbook(); FileOutputStream output = new FileOutputStream(file)) {
+            book.createSheet("Table").createRow(0).createCell(0).setCellValue("Report");
+            book.write(output);
+        }
+        assertThrows(AttachmentInput.InvalidType.class,
+                () -> DocumentText.extract(file, AttachmentFormat.XLS, Locale.US));
+        assertTrue(DocumentText.extract(file, AttachmentFormat.XLSX, Locale.US).contains("Report"));
+    }
+
     @Test public void spreadsheetSeparatesEmptyEncryptedAndCorruptWorkbooks() throws Exception {
         File empty = files.newFile("empty.xlsx");
         try (Workbook book = new XSSFWorkbook(); FileOutputStream output = new FileOutputStream(empty)) {

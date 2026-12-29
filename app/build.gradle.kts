@@ -74,7 +74,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jsoup:jsoup:1.17.2") //HTML okumak için
 
-    implementation("org.apache.poi:poi-ooxml:5.2.3") // Excel okumak için
+    implementation("org.apache.poi:poi-ooxml:5.5.1") // Excel okumak için
 
     // Credential Manager + Sign in with Google (legacy GoogleSignIn SDK replacement)
     implementation(libs.credentials)

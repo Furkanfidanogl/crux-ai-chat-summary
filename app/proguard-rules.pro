@@ -53,3 +53,17 @@
 -dontwarn java.awt.**
 -dontwarn org.apache.batik.**
 -dontwarn org.osgi.framework.**
+
+# Build-time annotations on the logging API used by the Office reader.
+-dontwarn aQute.bnd.annotation.baseline.BaselineIgnore
+-dontwarn aQute.bnd.annotation.spi.ServiceConsumer
+-dontwarn aQute.bnd.annotation.spi.ServiceProvider
+-dontwarn edu.umd.cs.findbugs.annotations.Nullable
+-dontwarn edu.umd.cs.findbugs.annotations.SuppressFBWarnings
+
+# Commons Compress has optional XZ/Zstd branches. DocumentText checks for
+# binary XLS or STORED/DEFLATED OOXML entries before invoking POI.
+-dontwarn com.github.luben.zstd.ZstdInputStream
+-dontwarn org.tukaani.xz.MemoryLimitException
+-dontwarn org.tukaani.xz.SingleXZInputStream
+-dontwarn org.tukaani.xz.XZInputStream

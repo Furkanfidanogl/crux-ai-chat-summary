@@ -78,6 +78,8 @@ public final class DocumentText {
                     result = tables(file, locale);
                     break;
                 case XLS:
+                    // Keep the binary workbook path separate from the bounded OOXML reader.
+                    if (!isCompoundFile(file)) throw new AttachmentInput.InvalidType();
                     result = tables(file, locale);
                     break;
                 case CSV:
@@ -132,6 +134,9 @@ public final class DocumentText {
             boolean found = false;
             for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
                 if (++entries > MAX_ENTRIES) throw new AttachmentInput.TooLarge();
+                if (entry.getMethod() != ZipEntry.STORED && entry.getMethod() != ZipEntry.DEFLATED) {
+                    throw new AttachmentInput.InvalidType();
+                }
                 if (primary.equals(entry.getName())) found = true;
                 long size = 0;
                 for (int read; (read = zip.read(buffer)) != -1; ) {
