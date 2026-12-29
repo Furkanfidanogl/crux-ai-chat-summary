@@ -75,11 +75,15 @@ public final class ChatDelivery {
         }
 
         Map<String, String> payload() {
-            if (extracted != null) return java.util.Collections.singletonMap("text",
-                    ChatContext.clip(extracted, ChatContext.MAX_PROMPT));
             Map<String,String> data = new java.util.HashMap<>();
-            data.put("mediaUrl", url);
-            data.put("mediaType", item.getType());
+            if (extracted != null) {
+                // Extraction can produce identical rows for CSV, XLS and XLSX.
+                data.put("format", format.extension);
+                data.put("text", ChatContext.clip(extracted, ChatContext.MAX_PROMPT));
+            } else {
+                data.put("mediaUrl", url);
+                data.put("mediaType", item.getType());
+            }
             return data;
         }
     }
