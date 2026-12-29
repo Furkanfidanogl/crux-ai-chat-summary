@@ -32,9 +32,25 @@ public class MessageModel {
     @Exclude
     private byte[] image;
 
-    @Exclude private long revealedAt;
-    public void markFresh() { revealedAt = android.os.SystemClock.elapsedRealtime(); }
-    public long revealStart() { return revealedAt; }
+    // Local animation state follows the reply across recycled rows. Never persist it.
+    @Exclude private transient long revealedAt;
+    @Exclude private transient float revealedFraction;
+
+    public void markFresh() {
+        revealedAt = android.os.SystemClock.elapsedRealtime();
+        revealedFraction = 0f;
+    }
+
+    public float resumeReveal(int durationMs) {
+        if (revealedAt == 0) return 1f;
+        long elapsed = android.os.SystemClock.elapsedRealtime() - revealedAt;
+        return Math.max(revealedFraction, Math.min(1f, (float) elapsed / durationMs));
+    }
+
+    public void advanceReveal(float fraction) {
+        revealedFraction = Math.max(revealedFraction, fraction);
+        if (revealedFraction >= 1f) revealedAt = 0;
+    }
 
     @Exclude
     private byte[] audio;

@@ -217,7 +217,10 @@ public class AttachmentCacheTest {
                     assertEquals("image.jpg", field(fragment, "selectedFileName"));
                     assertEquals(android.view.View.VISIBLE,
                             activity.findViewById(R.id.attachmentPreview).getVisibility());
-                    assertTrue(activity.findViewById(R.id.fileArt).performClick());
+                    var art = activity.findViewById(R.id.fileArt);
+                    assertTrue(art.isFocusable());
+                    assertEquals("image.jpg", art.getContentDescription());
+                    assertTrue(art.performClick());
                 });
                 androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers
                                 .withContentDescription(context.getString(R.string.crux_close)))

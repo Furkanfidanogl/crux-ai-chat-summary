@@ -116,6 +116,35 @@ public class DesignSystemTest {
         }
     }
 
+    @Test public void revealingReplyRemeasuresChangedWidthFontAndContent() {
+        try (ActivityScenario<HomeActivity> screen = ActivityScenario.launch(HomeActivity.class)) {
+            screen.onActivity(activity -> {
+                var text = new com.furkanfidanoglu.cruxaisummarize.view.ReplyTextView(activity, null);
+                new android.widget.FrameLayout(activity).addView(text);
+                int wide = View.MeasureSpec.makeMeasureSpec(860, View.MeasureSpec.EXACTLY);
+                int narrow = View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY);
+                text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 28);
+                text.setText("Reading a longer answer without losing your place. ".repeat(20));
+                text.revealTo(120);
+                text.measure(wide, 0);
+                int original = text.getMeasuredHeight();
+                text.revealTo(130);
+                text.measure(narrow, 0);
+                int wrapped = text.getMeasuredHeight();
+                assertEquals(200, text.getMeasuredWidth());
+                assertTrue(wrapped > original);
+                text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 42);
+                text.measure(narrow, 0);
+                assertTrue(text.getMeasuredHeight() > wrapped);
+                text.setText("Next");
+                text.revealTo(Integer.MAX_VALUE);
+                text.measure(narrow, 0);
+                assertEquals(4, text.visibleLength());
+                assertTrue(text.getMeasuredHeight() < wrapped);
+            });
+        }
+    }
+
     @Test public void freshReplyRevealsThenRebindsWithoutLosingText() throws Exception {
         org.junit.Assume.assumeTrue(android.animation.ValueAnimator.areAnimatorsEnabled());
         String full = android.text.TextUtils.join("", java.util.Collections.nCopies(14, "Kısa bir deneme. "));
@@ -146,8 +175,50 @@ public class DesignSystemTest {
                 assertTrue(text.visibleLength() >= count);
             });
             SystemClock.sleep(4000);
-            screen.onActivity(activity -> assertEquals(full,
-                    ref.get().itemView.<TextView>findViewById(R.id.textBotMessage).getText().toString()));
+            screen.onActivity(activity -> {
+                var holder = ref.get();
+                var text = holder.itemView.<com.furkanfidanoglu.cruxaisummarize.view.ReplyTextView>findViewById(R.id.textBotMessage);
+                assertEquals(full, text.getText().toString());
+                assertEquals(full.length(), text.visibleLength());
+                assertEquals(1f, model.resumeReveal(1650), 0f);
+                assertFalse(adapter.setMessages(java.util.Collections.singletonList(model)));
+                adapter.onViewRecycled(holder);
+                adapter.onBindViewHolder(holder, 0);
+                assertEquals(full.length(), text.visibleLength());
+                assertEquals(View.VISIBLE, ((View) holder.itemView.findViewById(R.id.copyReply).getParent()).getVisibility());
+            });
+        }
+    }
+
+    @Test public void fastAnimationsNeverResumeAtAnEarlierWord() {
+        MessageModel model = new MessageModel("test", "model", "Test", "TEXT", null);
+        assertEquals(1f, model.resumeReveal(1650), 0f);
+        model.markFresh();
+        model.advanceReveal(.8f);
+        model.advanceReveal(.3f);
+        assertTrue(model.resumeReveal(1650) >= .8f);
+        model.advanceReveal(1f);
+        assertEquals(1f, model.resumeReveal(1650), 0f);
+    }
+
+    @Test public void replyLinksRetainTheirSchemeAndDoNotOverlapMailAddresses() {
+        try (ActivityScenario<HomeActivity> screen = ActivityScenario.launch(HomeActivity.class)) {
+            screen.onActivity(activity -> {
+                var adapter = new com.furkanfidanoglu.cruxaisummarize.adapter.ChatAdapter();
+                var message = new MessageModel("test", "model",
+                        "Test http://example.com/path, 1.oyuncu. user@example.org ve abc.com/tr.", "TEXT", null);
+                adapter.setMessages(java.util.Collections.singletonList(message));
+                var holder = adapter.onCreateViewHolder(activity.findViewById(R.id.chatRecyclerView),
+                        adapter.getItemViewType(0));
+                adapter.onBindViewHolder(holder, 0);
+                TextView text = holder.itemView.findViewById(R.id.textBotMessage);
+                var urls = new java.util.HashSet<String>();
+                for (var span : text.getUrls()) urls.add(span.getURL());
+                assertEquals(3, text.getUrls().length);
+                assertTrue(urls.contains("http://example.com/path"));
+                assertTrue(urls.contains("https://abc.com/tr"));
+                assertTrue(urls.contains("mailto:user@example.org"));
+            });
         }
     }
 
@@ -803,6 +874,8 @@ public class DesignSystemTest {
             screen.onActivity(activity -> {
                 View preview = activity.findViewById(R.id.imgAttached);
                 assertNotNull(preview);
+                assertTrue(preview.isFocusable());
+                assertEquals("Test photo.jpg", preview.getContentDescription());
                 assertEquals(View.GONE, activity.findViewById(R.id.cardMessageContainer).getVisibility());
                 assertTrue(preview.performClick());
             });

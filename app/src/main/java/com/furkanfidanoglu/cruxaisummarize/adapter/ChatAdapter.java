@@ -7,7 +7,7 @@ import android.content.Context;
 import android.graphics.drawable.ColorDrawable;
 import android.text.method.LinkMovementMethod;
 import android.text.util.Linkify;
-import android.util.Patterns; // Artık bunu kullanmayacağız ama dursun
+import android.util.Patterns;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -25,12 +25,11 @@ import com.bumptech.glide.request.RequestOptions;
 import com.furkanfidanoglu.cruxaisummarize.R;
 import com.furkanfidanoglu.cruxaisummarize.data.model.MessageModel;
 import com.furkanfidanoglu.cruxaisummarize.util.helpers.AttachmentFormat;
+import com.furkanfidanoglu.cruxaisummarize.util.helpers.MessageLinks;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern; // 🔥 Pattern sınıfı lazım
 
 public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
@@ -45,30 +44,10 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     private static final int VIEW_TYPE_USER = 1;
     private static final int VIEW_TYPE_MODEL = 2;
 
-    // 🔥🔥🔥 1. ÖZEL LINK DESENİ (REGEX) - "1.oyuncu" sorununu çözer 🔥🔥🔥
-    // Açıklama:
-    // - http:// veya https:// ile başlayanlar
-    // - www. ile başlayanlar
-    // - veya sonunda .com, .net, .org, .edu, .gov, .io, .ai, .tr olanlar
-    // Bunun dışındaki (1.oyuncu gibi) şeyleri LİNK SAYMAZ.
-    private static final Pattern STRICT_URL_PATTERN = Pattern.compile(
-            "(?i)\\b((?:https?://|www\\.)\\S+|[a-z0-9.\\-]+\\.(?:com|net|org|edu|gov|io|ai|tr))\\b"
-    );
+    private static final String[] WEB_SCHEMES = {"http://", "https://"};
 
-    // 🔥 2. AKILLI FİLTRE (http ekleme)
-    private static final Linkify.TransformFilter SMART_URL_FILTER = new Linkify.TransformFilter() {
-        @Override
-        public String transformUrl(Matcher match, String url) {
-            if (url.toLowerCase().startsWith("http://") || url.toLowerCase().startsWith("https://")) {
-                return url;
-            } else {
-                return "https://" + url;
-            }
-        }
-    };
-
-    public void setMessages(List<MessageModel> messages) {
-        if (sameList(messageList, messages)) return;
+    public boolean setMessages(List<MessageModel> messages) {
+        if (sameList(messageList, messages)) return false;
         androidx.recyclerview.widget.DiffUtil.DiffResult updates =
                 androidx.recyclerview.widget.DiffUtil.calculateDiff(new androidx.recyclerview.widget.DiffUtil.Callback() {
                     @Override public int getOldListSize() { return messageList.size(); }
@@ -83,6 +62,7 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         messageList.clear();
         messageList.addAll(messages);
         updates.dispatchUpdatesTo(this);
+        return true;
     }
 
     private static boolean sameList(List<MessageModel> before, List<MessageModel> after) {
@@ -311,7 +291,7 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
                 tvMessage.setAutoLinkMask(0);
                 if (!readable) {
-                    Linkify.addLinks(tvMessage, STRICT_URL_PATTERN, "https://", null, SMART_URL_FILTER);
+                    Linkify.addLinks(tvMessage, MessageLinks.WEB, "https://", WEB_SCHEMES, null, null);
                     Linkify.addLinks(tvMessage, Patterns.EMAIL_ADDRESS, "mailto:");
                     tvMessage.setMovementMethod(LinkMovementMethod.getInstance());
                     tvMessage.setLinkTextColor(androidx.core.content.ContextCompat.getColor(
@@ -378,7 +358,8 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                             .diskCacheStrategy(DiskCacheStrategy.NONE)
                             .into(ivImage);
                 }
-                ivImage.setContentDescription(hasFileName ? fileName : null);
+                ivImage.setContentDescription(fileName.isEmpty()
+                        ? itemView.getContext().getString(R.string.crux_attached_photo) : fileName);
                 ivImage.setOnClickListener(v -> showFullScreenImage(itemView.getContext(), message, fileName));
             } else {
                 Glide.with(itemView.getContext()).clear(ivImage);
@@ -463,9 +444,8 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                         .override(2048, 2048).fitCenter()
                         .into(touchImageView);
             }
-            if (fileName != null && !fileName.isEmpty()) {
-                touchImageView.setContentDescription(fileName);
-            }
+            touchImageView.setContentDescription(android.text.TextUtils.isEmpty(fileName)
+                    ? context.getString(R.string.crux_attached_photo) : fileName);
 
             rootLayout.addView(touchImageView);
 
@@ -628,26 +608,33 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 String pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton);
                 meta.setText(new java.text.SimpleDateFormat(pattern, locale).format(message.getTimestamp().toDate()));
             }
-            reveal(message, formatted);
+            reveal(message, formatted, content);
             copy.setOnClickListener(anchor -> copyReply(context, content));
             share.setOnClickListener(anchor -> openReplyIntent(context, shareReply(content)));
         }
 
         private android.animation.ValueAnimator reveal;
 
-        private void reveal(MessageModel message, android.text.Spanned formatted) {
-            String content = formatted.toString();
+        private void reveal(MessageModel message, android.text.Spannable formatted, String content) {
             if (reveal != null) reveal.cancel();
-            long elapsed = android.os.SystemClock.elapsedRealtime() - message.revealStart();
             reveal = null;
             int duration = Math.min(1650, 120 + content.length() * 5);
+            float startFraction = message.resumeReveal(duration);
+            // Prepare one selectable, linked layout for both the animation and the final row.
+            if (content.indexOf('.') >= 0 || content.contains("://")) {
+                Linkify.addLinks(formatted, MessageLinks.WEB, "https://", WEB_SCHEMES, null, null);
+            }
+            if (content.indexOf('@') >= 0) Linkify.addLinks(formatted, Patterns.EMAIL_ADDRESS, "mailto:");
+            text.setLinkTextColor(ContextCompat.getColor(text.getContext(), R.color.crux_accent));
+            text.setMovementMethod(null);
+            text.setText(formatted, TextView.BufferType.SPANNABLE);
             var accessibility = itemView.getContext().getSystemService(android.view.accessibility.AccessibilityManager.class);
-            if (content.isEmpty() || content.length() > 12000 || message.revealStart() == 0 || elapsed >= duration
+            if (content.isEmpty() || content.length() > 12000 || startFraction >= 1f
                     || !android.animation.ValueAnimator.areAnimatorsEnabled()
                     || accessibility.isTouchExplorationEnabled()
                     || !accessibility.getEnabledAccessibilityServiceList(
                             android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_SPOKEN).isEmpty()) {
-                showComplete(formatted);
+                showComplete(message);
                 return;
             }
             // Build a deterministic reading rhythm. The timestamp belongs to the reply,
@@ -673,38 +660,39 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 }
             }
             final int size = count, weight = total;
-            reveal = android.animation.ValueAnimator.ofFloat((float) elapsed / duration, 1f);
-            reveal.setDuration(duration - elapsed);
+            reveal = android.animation.ValueAnimator.ofFloat(startFraction, 1f);
+            reveal.setDuration(Math.max(1L, Math.round(duration * (1f - startFraction))));
             reveal.setInterpolator(new android.view.animation.LinearInterpolator());
-            text.setMovementMethod(null);
-            text.setText(formatted);
             text.setEnabled(false);
-            text.revealTo(0);
+            text.revealTo(wordEnd(beats, ends, size, weight, startFraction));
             ((View) copy.getParent()).setVisibility(View.INVISIBLE);
             if (meta.getVisibility() != View.GONE) meta.setVisibility(View.INVISIBLE);
             reveal.addUpdateListener(frame -> {
+                if (frame != reveal || text.isEnabled()) return;
                 float fraction = (float) frame.getAnimatedValue();
-                int index = Arrays.binarySearch(beats, 0, size, (int) (weight * fraction));
-                if (index < 0) index = -index - 2;
-                int end = ends[Math.max(0, index)];
-                if (text.visibleLength() >= end) return;
-                if (end == content.length()) showComplete(formatted);
-                else text.revealTo(end);
+                int end = wordEnd(beats, ends, size, weight, fraction);
+                if (end >= content.length()) {
+                    showComplete(message);
+                } else if (end > text.visibleLength()) {
+                    message.advanceReveal(fraction);
+                    text.revealTo(end);
+                }
             });
             reveal.start();
         }
 
-        private void showComplete(CharSequence content) {
+        private static int wordEnd(int[] beats, int[] ends, int count, int weight, float fraction) {
+            int index = Arrays.binarySearch(beats, 0, count, (int) (weight * fraction));
+            return ends[Math.max(0, index < 0 ? -index - 2 : index)];
+        }
+
+        private void showComplete(MessageModel message) {
+            message.advanceReveal(1f);
             text.revealTo(Integer.MAX_VALUE);
             text.setEnabled(true);
+            text.setMovementMethod(LinkMovementMethod.getInstance());
             ((View) copy.getParent()).setVisibility(View.VISIBLE);
             if (meta.getVisibility() == View.INVISIBLE) meta.setVisibility(View.VISIBLE);
-            var linked = new android.text.SpannableString(content);
-            Linkify.addLinks(linked, STRICT_URL_PATTERN, "https://", null, SMART_URL_FILTER);
-            Linkify.addLinks(linked, Patterns.EMAIL_ADDRESS, "mailto:");
-            text.setText(linked);
-            text.setLinkTextColor(ContextCompat.getColor(text.getContext(), R.color.crux_accent));
-            text.setMovementMethod(LinkMovementMethod.getInstance());
         }
 
         private static void copyReply(Context context, String content) {

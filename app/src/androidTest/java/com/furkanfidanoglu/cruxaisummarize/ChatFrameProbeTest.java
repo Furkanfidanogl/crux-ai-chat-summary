@@ -335,6 +335,54 @@ public class ChatFrameProbeTest {
             sampler.quitSafely();
         }
     }
+
+    /** Observe the final draw coordinates, including pre-draw scroll corrections. */
+    private static final class ReplyFrames implements android.view.ViewTreeObserver.OnDrawListener {
+        private final RecyclerView list;
+        private final int position;
+        private int samples;
+        private int previousBottom;
+        private int previousLength;
+        private int retreats;
+        private int maxOverflow;
+        private boolean actionsShown;
+
+        ReplyFrames(RecyclerView list, int position) {
+            this.list = list;
+            this.position = position;
+        }
+
+        @Override public void onDraw() {
+            var last = list.getLayoutManager().findViewByPosition(position);
+            if (last == null) return;
+            var text = last.<com.furkanfidanoglu.cruxaisummarize.view.ReplyTextView>findViewById(R.id.textBotMessage);
+            if (text == null) return;
+            int bottom = last.getTop() + text.getBottom();
+            boolean actions = last.findViewById(R.id.copyReply).isShown();
+            if (samples > 0 && (bottom < previousBottom || text.visibleLength() < previousLength
+                    || (actionsShown && !actions))) retreats++;
+            maxOverflow = Math.max(maxOverflow, last.getBottom() + list.getPaddingBottom() - list.getHeight());
+            samples++;
+            previousBottom = bottom;
+            previousLength = text.visibleLength();
+            actionsShown = actions;
+        }
+
+        void verify() {
+            list.getViewTreeObserver().removeOnDrawListener(this);
+            assertTrue("No frames from the latest reply", samples > 0);
+            assertTrue("Reply moved backwards on " + retreats + " frames", retreats == 0);
+            assertTrue("Last row overshot viewport by " + maxOverflow + " px", maxOverflow == 0);
+            var row = list.getLayoutManager().findViewByPosition(position);
+            assertTrue("Latest reply was lost", row != null);
+            for (int id : new int[] { R.id.copyReply, R.id.shareReply }) {
+                var action = row.findViewById(id);
+                assertTrue("Action missing on the latest reply", action.isShown()
+                        && action.getGlobalVisibleRect(new android.graphics.Rect()));
+            }
+        }
+    }
+
     @Test public void measureFreshReply() {
         var instrumentation = InstrumentationRegistry.getInstrumentation();
         assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("frameProbe")));
@@ -373,15 +421,20 @@ public class ChatFrameProbeTest {
                 missedDeadlines.set(0);
                 dropped.set(0);
                 final int id = round;
+                ReplyFrames[] probe = new ReplyFrames[1];
                 screen.onActivity(activity -> {
-                    String body = "### Plan\nBirlikte çalışırken **önce** dosyaları kontrol et. ".repeat(28);
+                    RecyclerView list = activity.findViewById(R.id.chatRecyclerView);
+                    probe[0] = new ReplyFrames(list, list.getAdapter().getItemCount());
+                    list.getViewTreeObserver().addOnDrawListener(probe[0]);
+                    String body = "### Plan\nBirlikte çalışırken **önce** dosyaları kontrol et. "
+                            .repeat(new int[] { 28, 65, 112 }[id]);
                     MessageModel reply = new MessageModel("reply-" + id, "model", body, "TEXT", Timestamp.now());
                     reply.markFresh();
                     session.addMessage(reply);
                     session.changed(session.getActiveChatId());
                 });
                 SystemClock.sleep(5500);
-                screen.onActivity(activity -> assertTrue(activity.findViewById(R.id.copyReply).isShown()));
+                screen.onActivity(activity -> probe[0].verify());
                 List<Long> samples = new ArrayList<>(durations);
                 assertTrue("Expected multiple measured animation frames", samples.size() >= 8);
                 Collections.sort(samples);

@@ -24,6 +24,7 @@ import androidx.annotation.Nullable;
 import androidx.core.content.FileProvider;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.furkanfidanoglu.cruxaisummarize.BuildConfig;
 import com.furkanfidanoglu.cruxaisummarize.R;
@@ -41,6 +42,7 @@ import com.furkanfidanoglu.cruxaisummarize.util.helpers.AttachmentFormat;
 import com.furkanfidanoglu.cruxaisummarize.util.helpers.AttachmentInput;
 import com.furkanfidanoglu.cruxaisummarize.util.helpers.AttachmentJob;
 import com.furkanfidanoglu.cruxaisummarize.util.helpers.DocumentText;
+import com.furkanfidanoglu.cruxaisummarize.util.helpers.MessageLinks;
 import com.furkanfidanoglu.cruxaisummarize.util.managers.FirebaseDBManager;
 import com.furkanfidanoglu.cruxaisummarize.util.helpers.ImageUtil;
 import com.furkanfidanoglu.cruxaisummarize.util.managers.SessionManager;
@@ -459,36 +461,27 @@ public class TextDoc extends Fragment {
         binding.chatRecyclerView.setAdapter(adapter);
         binding.chatRecyclerView.setItemAnimator(null);
         var list = binding.chatRecyclerView;
-        adapter.setOnReplyGrowth(() -> list.post(() -> {
-            if (binding == null || binding.chatRecyclerView != list || isUserScrollingUp
-                    || list.getScrollState() != androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_IDLE) return;
-            View last = lm.findViewByPosition(adapter.getItemCount() - 1);
-            if (last != null) {
-                int excess = last.getBottom() + list.getPaddingBottom() - list.getHeight();
-                if (excess > 0) list.scrollBy(0, excess);
-            }
-        }));
+        adapter.setOnReplyGrowth(() -> followLatest(list, 0));
+        list.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            int lostSpace = (oldBottom - oldTop) - (bottom - top);
+            if (lostSpace > 0) followLatest(list, lostSpace);
+        });
 
-        binding.chatRecyclerView.addOnScrollListener(new androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+        binding.chatRecyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
-            public void onScrollStateChanged(@NonNull androidx.recyclerview.widget.RecyclerView recyclerView, int newState) {
+            public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
                 super.onScrollStateChanged(recyclerView, newState);
-                if (newState == androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_DRAGGING || newState == androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_SETTLING) {
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING || newState == RecyclerView.SCROLL_STATE_SETTLING) {
                     isUserScrollingUp = true;
-                } else if (newState == androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_IDLE) {
-                    LinearLayoutManager layoutManager = (LinearLayoutManager) recyclerView.getLayoutManager();
-                    if (layoutManager != null) {
-                        int lastPos = layoutManager.findLastCompletelyVisibleItemPosition();
-                        if (lastPos >= adapter.getItemCount() - 1) {
-                            isUserScrollingUp = false;
-                        }
-                        updateJumpButton();
-                    }
+                } else if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                    // A reply taller than the viewport can never be completely visible.
+                    isUserScrollingUp = recyclerView.canScrollVertically(1);
+                    updateJumpButton();
                 }
             }
 
             @Override
-            public void onScrolled(@NonNull androidx.recyclerview.widget.RecyclerView recyclerView, int dx, int dy) {
+            public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
                 super.onScrolled(recyclerView, dx, dy);
                 if (dy < 0) isUserScrollingUp = true;
                 if (!recyclerView.canScrollVertically(1)) isUserScrollingUp = false;
@@ -662,17 +655,20 @@ public class TextDoc extends Fragment {
             View chip = getLayoutInflater().inflate(R.layout.crux_file_preview, binding.attachmentPreview, false);
             android.widget.ImageView art = chip.findViewById(R.id.fileArt);
             android.widget.TextView name = chip.findViewById(R.id.attachmentName);
-            name.setText(item.getFileName());
+            String label = AttachmentFormat.safeName(item.getFileName());
+            if (label.isEmpty() && item.getImage() != null) label = getString(R.string.crux_attached_photo);
+            name.setText(label);
             if (item.getImage() != null) {
                 name.setVisibility(View.GONE);
                 art.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
                 art.setPadding(0,0,0,0);
-                art.setContentDescription(item.getFileName());
+                art.setFocusable(true);
+                art.setContentDescription(label);
                 com.bumptech.glide.Glide.with(art).load(item.getImage()).centerCrop().skipMemoryCache(true)
                         .diskCacheStrategy(com.bumptech.glide.load.engine.DiskCacheStrategy.NONE)
                         .into(art);
                 art.setOnClickListener(v -> ChatAdapter.UserViewHolder.showFullScreenImage(
-                        requireContext(), item, item.getFileName()));
+                        requireContext(), item, AttachmentFormat.safeName(item.getFileName())));
             } else if ("AUDIO".equals(item.getType())) art.setImageResource(R.drawable.crux_attachment_audio);
             if (item.getImage() == null) {
                 ChatDelivery.Part part = files.get(i);
@@ -681,7 +677,7 @@ public class TextDoc extends Fragment {
                 card.setOnClickListener(v -> com.furkanfidanoglu.cruxaisummarize.util.helpers.AttachmentReader.open(v, item, part.file, part.extracted));
             }
             View remove = chip.findViewById(R.id.removeAttachment);
-            remove.setContentDescription(getString(R.string.crux_attachment_remove) + " " + (i + 1) + " " + item.getFileName());
+            remove.setContentDescription(getString(R.string.crux_attachment_remove) + " " + (i + 1) + " " + label);
             remove.setOnClickListener(v -> removeFile(index));
             binding.attachmentPreview.addView(chip);
         }
@@ -793,7 +789,7 @@ public class TextDoc extends Fragment {
             }
 
             if (!hasMedia && !hasTextData) {
-                if (containsLink(message)) {
+                if (MessageLinks.containsWebAddress(message)) {
                     CruxNotice.makeText(getContext(), getString(R.string.msg_use_link_option), Toast.LENGTH_LONG).show();
                     return;
                 }
@@ -1038,37 +1034,6 @@ public class TextDoc extends Fragment {
         delivery.start();
     }
 
-    private boolean containsLink(String text) {
-        if (text == null)
-            return false;
-
-        String lower = text.toLowerCase();
-
-        // 🛡️ 1. MAIL KORUMASI (ÖNEMLİ)
-        if (lower.contains("@"))
-            return false;
-
-        // 🚨 2. KESİN LİNK BELİRTİLERİ
-        if (lower.contains("http://") ||
-                lower.contains("https://") ||
-                lower.contains("www.")) {
-            return true;
-        }
-
-        // 🌐 3. UZANTI KONTROLÜ (Naked Domainler: google.com, site.net)
-        // Buraya en yaygın uzantıları ekledik.
-        // "1.oyuncu" buna takılmaz çünkü bu uzantılar yok.
-        return lower.contains(".com") ||
-                lower.contains(".net") ||
-                lower.contains(".org") ||
-                lower.contains(".edu") ||
-                lower.contains(".gov") ||
-                lower.contains(".io") ||
-                lower.contains(".ai") ||
-                lower.contains(".tr");
-    }
-
-
     private void startNewChatInternal() {
         microphoneGranted = false;
         microphoneChat = null;
@@ -1118,10 +1083,12 @@ public class TextDoc extends Fragment {
             if (delivery.getReply() != null) messages.add(delivery.getReply());
         }
         boolean follow = !isUserScrollingUp;
-        adapter.setMessages(messages);
+        boolean rowsChanged = adapter.setMessages(messages);
         renderDeliveryStatus(delivery);
         updateEmptyState();
-        if (follow) scrollToBottom();
+        // Upload progress and the save acknowledgement can arrive during a reveal.
+        // Don't reset the position of an otherwise unchanged, already displayed row.
+        if (follow && (rowsChanged || binding.chatRecyclerView.getChildCount() == 0)) scrollToBottom();
         else updateJumpButton();
     }
 
@@ -1235,7 +1202,7 @@ public class TextDoc extends Fragment {
                 View anchor = layout.findViewByPosition(first);
                 int y = anchor == null ? 0 : layout.getDecoratedTop(anchor) - screen.chatRecyclerView.getPaddingTop();
                 int previous = sessionManager.getActiveMessages().size();
-                boolean keepPosition = first != androidx.recyclerview.widget.RecyclerView.NO_POSITION;
+                boolean keepPosition = first != RecyclerView.NO_POSITION;
                 sessionManager.setOlderMessagesCursor(next);
                 sessionManager.mergeLoadedMessages(messages);
                 if (keepPosition) isUserScrollingUp = true;
@@ -1363,8 +1330,23 @@ public class TextDoc extends Fragment {
     private void scrollToBottom() {
         isUserScrollingUp = false;
         updateJumpButton();
-        if (binding != null && adapter.getItemCount() > 0)
+        if (binding != null && adapter.getItemCount() > 0) {
             binding.chatRecyclerView.scrollToPosition(adapter.getItemCount() - 1);
+            followLatest(binding.chatRecyclerView, 0);
+        }
+    }
+
+    // Align the last row after layout but before drawing. Never interrupt manual scrolling.
+    private void followLatest(RecyclerView list, int lostSpace) {
+        if (isUserScrollingUp || adapter.getItemCount() == 0) return;
+        androidx.core.view.OneShotPreDrawListener.add(list, () -> {
+            if (binding == null || binding.chatRecyclerView != list || isUserScrollingUp
+                    || list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE || adapter.getItemCount() == 0) return;
+            View last = list.getLayoutManager().findViewByPosition(adapter.getItemCount() - 1);
+            // The keyboard can push an entire short row out of the attached children.
+            int excess = last == null ? lostSpace : last.getBottom() + list.getPaddingBottom() - list.getHeight();
+            if (excess > 0) list.scrollBy(0, excess);
+        });
     }
 
     private void updateJumpButton() {

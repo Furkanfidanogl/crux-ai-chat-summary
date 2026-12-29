@@ -5,11 +5,15 @@ import android.view.View;
 import android.widget.LinearLayout;
 
 import androidx.core.view.ViewCompat;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.widget.NestedScrollView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 
+import com.furkanfidanoglu.cruxaisummarize.data.model.MessageModel;
+import com.furkanfidanoglu.cruxaisummarize.util.managers.SessionManager;
 import com.furkanfidanoglu.cruxaisummarize.view.HomeActivity;
 
 import org.junit.Test;
@@ -22,8 +26,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Local-only UI checks that do not need an account or a live Firebase project. The attachment
- * sheet is the only surface exercised, so these assertions are safe on any emulator image.
+ * Local composer, keyboard and attachment checks using synthetic messages only.
  */
 @RunWith(AndroidJUnit4.class)
 public class AttachmentMenuTest {
@@ -170,6 +173,90 @@ public class AttachmentMenuTest {
             screen.onActivity(activity -> assertEquals("synthetic draft",
                     activity.<android.widget.EditText>findViewById(R.id.etMessage).getText().toString()));
         }
+    }
+
+    @Test public void keyboardKeepsLongReplyAtBottom() {
+        keyboardAndHistory(true, false);
+    }
+
+    @Test public void keyboardKeepsShortLastRowAboveComposer() {
+        keyboardAndHistory(false, false);
+    }
+
+    @Test public void keyboardRespectsAnOlderReadingPosition() {
+        keyboardAndHistory(false, true);
+    }
+
+    private static void keyboardAndHistory(boolean longReply, boolean reading) {
+        var test = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
+        var session = SessionManager.getInstance();
+        test.runOnMainSync(session::clearSession);
+        try (ActivityScenario<HomeActivity> screen = ActivityScenario.launch(HomeActivity.class)) {
+            waitFor(screen, a -> a.hasWindowFocus() && a.findViewById(R.id.etMessage) != null);
+            screen.onActivity(a -> {
+                session.setActiveChatId("keyboard-fixture");
+                for (int i = 0; i < 16; i++) {
+                    String body = i == 15 && longReply ? "A long reply.\n".repeat(64) : "Reply " + i;
+                    session.addMessage(new MessageModel("keyboard-" + i, "model", body, "TEXT", null));
+                }
+                session.changed(session.getActiveChatId());
+            });
+            waitFor(screen, a -> {
+                RecyclerView list = a.findViewById(R.id.chatRecyclerView);
+                return list.isShown() && list.getChildCount() > 0 && !list.isLayoutRequested();
+            });
+            int[] anchor = new int[2];
+            screen.onActivity(a -> {
+                RecyclerView list = a.findViewById(R.id.chatRecyclerView);
+                list.scrollBy(0, 20 * list.getHeight());
+                assertTrue("Fixture must start at the bottom", !list.canScrollVertically(1));
+                if (reading) {
+                    list.scrollBy(0, -list.getHeight());
+                    assertTrue(list.canScrollVertically(1));
+                    var layout = (LinearLayoutManager) list.getLayoutManager();
+                    anchor[0] = layout.findFirstVisibleItemPosition();
+                    anchor[1] = layout.findViewByPosition(anchor[0]).getTop();
+                }
+            });
+            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withId(R.id.etMessage))
+                    .perform(androidx.test.espresso.action.ViewActions.click());
+            waitFor(screen, a -> {
+                var insets = ViewCompat.getRootWindowInsets(a.findViewById(R.id.main));
+                return insets != null && insets.isVisible(WindowInsetsCompat.Type.ime())
+                        && insets.getInsets(WindowInsetsCompat.Type.ime()).bottom > 0
+                        && !a.findViewById(R.id.chatRecyclerView).isLayoutRequested();
+            });
+            screen.onActivity(a -> {
+                RecyclerView list = a.findViewById(R.id.chatRecyclerView);
+                if (reading) {
+                    var layout = (LinearLayoutManager) list.getLayoutManager();
+                    assertEquals(anchor[0], layout.findFirstVisibleItemPosition());
+                    assertEquals(anchor[1], layout.findViewByPosition(anchor[0]).getTop());
+                    assertTrue(a.findViewById(R.id.btnJumpToLatest).isShown());
+                    assertTrue(a.findViewById(R.id.btnJumpToLatest).performClick());
+                } else {
+                    assertLatestVisible(list);
+                }
+                a.<android.widget.EditText>findViewById(R.id.etMessage).setText("1\n2\n3\n4");
+            });
+            waitFor(screen, a -> !a.findViewById(R.id.chatRecyclerView).isLayoutRequested()
+                    && a.<android.widget.EditText>findViewById(R.id.etMessage).getLineCount() == 4);
+            screen.onActivity(a -> assertLatestVisible(a.findViewById(R.id.chatRecyclerView)));
+            androidx.test.espresso.Espresso.closeSoftKeyboard();
+            waitFor(screen, a -> !ViewCompat.getRootWindowInsets(a.findViewById(R.id.main))
+                    .isVisible(WindowInsetsCompat.Type.ime()));
+            screen.onActivity(a -> assertLatestVisible(a.findViewById(R.id.chatRecyclerView)));
+        } finally {
+            test.runOnMainSync(session::clearSession);
+        }
+    }
+
+    private static void assertLatestVisible(RecyclerView list) {
+        View last = list.getLayoutManager().findViewByPosition(list.getAdapter().getItemCount() - 1);
+        assertNotNull("The latest reply left the viewport", last);
+        assertTrue("Reply clipped below the composer", !list.canScrollVertically(1));
+        assertTrue(last.getBottom() <= list.getHeight() - list.getPaddingBottom());
+        assertTrue(last.findViewById(R.id.shareReply).getGlobalVisibleRect(new android.graphics.Rect()));
     }
 
     @Test public void redactedPreviewAndInvalidLinkStayLocal() {

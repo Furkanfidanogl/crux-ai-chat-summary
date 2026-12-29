@@ -11,6 +11,14 @@ import androidx.appcompat.widget.AppCompatTextView;
 public final class ReplyTextView extends AppCompatTextView {
     private final Path visible = new Path();
     private int end = Integer.MAX_VALUE;
+    private Layout measuredLayout;
+    private int widthSpec, heightSpec, fullWidth, fullHeight;
+
+    @Override public void requestLayout() {
+        // Any outside change (content, font, padding, configuration) requires a full measure.
+        measuredLayout = null;
+        super.requestLayout();
+    }
 
     public ReplyTextView(Context context, AttributeSet attributes) {
         super(context, attributes);
@@ -23,7 +31,8 @@ public final class ReplyTextView extends AppCompatTextView {
         Layout layout = getLayout();
         int before = lastLine(layout);
         end = offset;
-        if (layout == null || before != lastLine(layout)) requestLayout();
+        // Only the clip grows. The text, its spans and line breaks are unchanged.
+        if (layout == null || before != lastLine(layout)) super.requestLayout();
         invalidate();
     }
 
@@ -34,11 +43,18 @@ public final class ReplyTextView extends AppCompatTextView {
     }
 
     @Override protected void onMeasure(int width, int height) {
-        super.onMeasure(width, height);
-        Layout layout = getLayout();
-        if (layout == null || end >= length()) return;
-        int rows = layout.getLineBottom(lastLine(layout));
-        setMeasuredDimension(getMeasuredWidth(), Math.min(getMeasuredHeight(),
+        if (end >= length() || measuredLayout == null || measuredLayout != getLayout()
+                || width != widthSpec || height != heightSpec) {
+            super.onMeasure(width, height);
+            measuredLayout = end < length() ? getLayout() : null;
+            if (measuredLayout == null) return;
+            widthSpec = width;
+            heightSpec = height;
+            fullWidth = getMeasuredWidthAndState();
+            fullHeight = getMeasuredHeight();
+        }
+        int rows = measuredLayout.getLineBottom(lastLine(measuredLayout));
+        setMeasuredDimension(fullWidth, Math.min(fullHeight,
                 rows + getCompoundPaddingTop() + getCompoundPaddingBottom()));
     }
 
