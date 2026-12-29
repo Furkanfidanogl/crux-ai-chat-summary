@@ -129,6 +129,7 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:importantForAccessibility="no"
                             android:src="@drawable/crux_mail"
                             app:tint="@color/crux_text_muted" />
 
@@ -169,6 +170,7 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:importantForAccessibility="no"
                             android:src="@drawable/crux_icon_lock"
                             app:tint="@color/crux_text_muted" />
 

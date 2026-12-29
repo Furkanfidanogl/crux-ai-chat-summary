@@ -108,6 +108,16 @@ public class AccountLifecycleTest {
         return root != null && "com.google.android.gms".equals(root.getPackageName());
     }
 
+    @Test public void noCredentialExplainsHowToCheckTheDeviceAccount() {
+        var missing = new androidx.credentials.exceptions.NoCredentialException("No matching credentials");
+        for (int fallback : new int[] {R.string.google_error, R.string.error_reauth_needed}) {
+            org.junit.Assert.assertEquals(R.string.crux_no_google_account,
+                    com.furkanfidanoglu.cruxaisummarize.util.helpers.AuthForm.errorLabel(missing, fallback));
+            org.junit.Assert.assertEquals(fallback,
+                    com.furkanfidanoglu.cruxaisummarize.util.helpers.AuthForm.errorLabel(new Exception(), fallback));
+        }
+    }
+
     @Test public void bothAuthFormsCanScrollToSubmitAboveTheKeyboard() throws Exception {
         try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
             for (int action : new int[]{R.id.btnLogin, R.id.btnSignUp}) {

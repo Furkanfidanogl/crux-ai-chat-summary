@@ -21,7 +21,6 @@
     <string name="crux_usage_unavailable">사용량을 불러올 수 없음 · 탭하여 재시도</string>
     <string name="crux_plan_usage">%1$s · 오늘 %3$d회 중 %2$d회 남음</string>
     <plurals name="crux_daily_allowance">
-        <item quantity="one">하루 %1$d회</item>
         <item quantity="other">하루 %1$d회</item>
     </plurals>
     <string name="crux_quota_inputs">텍스트 채팅에는 크레딧이 사용되지 않습니다. 파일 또는 링크 요약당 1크레딧이 사용됩니다. 파일은 최대 3개까지 첨부할 수 있으며 크레딧은 매일 00:00 UTC에 갱신됩니다.</string>
@@ -61,6 +60,7 @@
     <string name="crux_attachment_audio_invalid">지원되지 않거나 손상된 오디오 파일입니다.</string>
     <string name="crux_attachment_audio_help">MP3, WAV, M4A, AAC, FLAC 또는 OGG · 최대 10MB</string>
     <string name="crux_attachment_info">%1$s · %2$s</string>
+    <string name="crux_attached_photo">첨부한 사진</string>
     <string name="crux_attachment_remove">첨부 파일 제거</string>
     <string name="crux_attachment_uploading">첨부 파일 업로드 중…</string>
     <string name="web_size">페이지가 1MB를 초과합니다.</string>
@@ -76,6 +76,7 @@
     <string name="crux_drawer_settings">설정</string>
     <string name="crux_invalid_email">유효한 이메일 주소를 입력하세요.</string>
     <string name="crux_reset_generic">재설정 가능한 계정이면 링크가 전송됩니다.</string>
+    <string name="crux_no_google_account">사용 가능한 Google 계정이 없어요. 기기 설정에서 계정을 확인한 후 다시 시도하세요.</string>
     <string name="crux_auth_network">연결을 확인하고 다시 시도하세요.</string>
     <string name="crux_password_min">6자 이상 사용하세요.</string>
     <string name="crux_provider_password">Google 계정에서 비밀번호를 관리하세요.</string>

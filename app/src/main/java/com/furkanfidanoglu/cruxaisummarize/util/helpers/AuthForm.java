@@ -1,6 +1,7 @@
 package com.furkanfidanoglu.cruxaisummarize.util.helpers;
 
 import android.util.Patterns;
+import androidx.credentials.exceptions.NoCredentialException;
 import com.furkanfidanoglu.cruxaisummarize.R;
 import com.google.firebase.FirebaseNetworkException;
 import com.google.firebase.auth.FirebaseAuthUserCollisionException;
@@ -33,6 +34,7 @@ public final class AuthForm {
     }
 
     public static int errorLabel(Exception error, int fallback) {
+        if (error instanceof NoCredentialException) return R.string.crux_no_google_account;
         if (error instanceof FirebaseNetworkException) return R.string.crux_auth_network;
         if (error instanceof FirebaseAuthUserCollisionException) return R.string.crux_auth_collision;
         return fallback;

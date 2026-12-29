@@ -1,5 +1,6 @@
 package com.furkanfidanoglu.cruxaisummarize.fragment;
 
+import com.furkanfidanoglu.cruxaisummarize.MyApp;
 import com.furkanfidanoglu.cruxaisummarize.util.helpers.CruxNotice;
 
 import android.content.Context;
@@ -22,6 +23,7 @@ import com.furkanfidanoglu.cruxaisummarize.BuildConfig;
 import com.furkanfidanoglu.cruxaisummarize.R;
 import com.furkanfidanoglu.cruxaisummarize.databinding.FragmentProfileBinding;
 import com.furkanfidanoglu.cruxaisummarize.util.helpers.Appearance;
+import com.furkanfidanoglu.cruxaisummarize.util.helpers.AuthForm;
 import com.furkanfidanoglu.cruxaisummarize.util.helpers.SummaryPreferences;
 import com.furkanfidanoglu.cruxaisummarize.util.managers.ProfilePhoto;
 import com.furkanfidanoglu.cruxaisummarize.util.managers.GoogleAuthManager;
@@ -145,8 +147,7 @@ public class Profile extends Fragment {
     private SummaryPreferences demoSummary = new SummaryPreferences(1, 0);
 
     private boolean localPreview() {
-        return BuildConfig.DEBUG && auth.getCurrentUser() == null
-                && "demo-crux-p02".equals(com.google.firebase.FirebaseApp.getInstance().getOptions().getProjectId());
+        return MyApp.isLocalDemo() && auth.getCurrentUser() == null;
     }
 
     private CruxSheet sheet(int title, int action) {
@@ -541,7 +542,7 @@ public class Profile extends Fragment {
                     public void onError(@NonNull Exception error) {
                         if (binding != screen || owner != auth.getCurrentUser()) return;
                         googleReauthentication = null;
-                        deletionError(R.string.error_reauth_needed);
+                        deletionError(AuthForm.errorLabel(error, R.string.error_reauth_needed));
                     }
                 });
             }

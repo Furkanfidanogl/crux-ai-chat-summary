@@ -61,6 +61,7 @@
     <string name="crux_attachment_audio_invalid">Unsupported or damaged audio file.</string>
     <string name="crux_attachment_audio_help">MP3, WAV, M4A, AAC, FLAC or OGG · up to 10 MB</string>
     <string name="crux_attachment_info">%1$s · %2$s</string>
+    <string name="crux_attached_photo">Attached photo</string>
     <string name="crux_attachment_remove">Remove attachment</string>
     <string name="crux_attachment_uploading">Uploading attachment…</string>
     <string name="web_size">Page exceeds 1 MB.</string>
@@ -76,6 +77,7 @@
     <string name="crux_drawer_settings">Settings</string>
     <string name="crux_invalid_email">Enter a valid email address.</string>
     <string name="crux_reset_generic">If an account is eligible, a reset link will be sent.</string>
+    <string name="crux_no_google_account">No Google account is available. Check your account in device settings and try again.</string>
     <string name="crux_auth_network">Check your connection and try again.</string>
     <string name="crux_password_min">Use at least 6 characters.</string>
     <string name="crux_provider_password">Manage your Google password in your Google Account.</string>

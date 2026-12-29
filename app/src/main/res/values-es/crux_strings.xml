@@ -22,6 +22,7 @@
     <string name="crux_plan_usage">%1$s · Quedan %2$d de %3$d hoy</string>
     <plurals name="crux_daily_allowance">
         <item quantity="one">%1$d crédito al día</item>
+        <item quantity="many">%1$d créditos al día</item>
         <item quantity="other">%1$d créditos al día</item>
     </plurals>
     <string name="crux_quota_inputs">El chat de texto no consume créditos. Cada archivo o resumen de enlace cuesta 1 crédito. Hasta 3 archivos por envío. Los créditos se renuevan a las 00:00 UTC.</string>
@@ -61,6 +62,7 @@
     <string name="crux_attachment_audio_invalid">Archivo de audio no compatible o dañado.</string>
     <string name="crux_attachment_audio_help">MP3, WAV, M4A, AAC, FLAC u OGG · hasta 10 MB</string>
     <string name="crux_attachment_info">%1$s · %2$s</string>
+    <string name="crux_attached_photo">Foto adjunta</string>
     <string name="crux_attachment_remove">Quitar adjunto</string>
     <string name="crux_attachment_uploading">Subiendo adjunto…</string>
     <string name="web_size">La página supera 1 MB.</string>
@@ -76,6 +78,7 @@
     <string name="crux_drawer_settings">Ajustes</string>
     <string name="crux_invalid_email">Introduce un correo electrónico válido.</string>
     <string name="crux_reset_generic">Si la cuenta cumple los requisitos, se enviará un enlace de restablecimiento.</string>
+    <string name="crux_no_google_account">No hay ninguna cuenta de Google disponible. Revisa tu cuenta en los ajustes del dispositivo e inténtalo de nuevo.</string>
     <string name="crux_auth_network">Comprueba tu conexión y vuelve a intentarlo.</string>
     <string name="crux_password_min">Usa al menos 6 caracteres.</string>
     <string name="crux_provider_password">Gestiona tu contraseña en tu cuenta de Google.</string>

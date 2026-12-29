@@ -61,6 +61,7 @@
     <string name="crux_attachment_audio_invalid">Desteklenmeyen veya bozuk ses dosyası.</string>
     <string name="crux_attachment_audio_help">MP3, WAV, M4A, AAC, FLAC veya OGG · en fazla 10 MB</string>
     <string name="crux_attachment_info">%1$s · %2$s</string>
+    <string name="crux_attached_photo">Eklenen fotoğraf</string>
     <string name="crux_attachment_remove">Eki kaldır</string>
     <string name="crux_attachment_uploading">Ek yükleniyor…</string>
     <string name="web_size">Sayfa 1 MB sınırını aşıyor.</string>
@@ -76,6 +77,7 @@
     <string name="crux_drawer_settings">Ayarlar</string>
     <string name="crux_invalid_email">Geçerli bir e-posta adresi gir.</string>
     <string name="crux_reset_generic">Uygun bir hesap varsa sıfırlama bağlantısı gönderilecek.</string>
+    <string name="crux_no_google_account">Kullanılabilir bir Google hesabı bulunamadı. Cihaz ayarlarında hesabını kontrol edip tekrar dene.</string>
     <string name="crux_auth_network">Bağlantını kontrol edip tekrar dene.</string>
     <string name="crux_password_min">En az 6 karakter kullan.</string>
     <string name="crux_provider_password">Google parolanı Google Hesabı üzerinden yönet.</string>
