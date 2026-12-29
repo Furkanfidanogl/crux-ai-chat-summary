@@ -34,6 +34,18 @@ public class ExampleInstrumentedTest {
     }
 
     @Test
+    public void installedPackageDoesNotRequestAdvertisingIdentifiers() throws Exception {
+        Context app = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        var info = app.getPackageManager().getPackageInfo(app.getPackageName(),
+                android.content.pm.PackageManager.GET_PERMISSIONS);
+        assertNotNull(info.requestedPermissions);
+        var permissions = java.util.Arrays.asList(info.requestedPermissions);
+        assertFalse(permissions.contains("com.google.android.gms.permission.AD_ID"));
+        assertFalse(permissions.contains("android.permission.ACCESS_ADSERVICES_AD_ID"));
+        assertFalse(permissions.contains("android.permission.ACCESS_ADSERVICES_ATTRIBUTION"));
+    }
+
+    @Test
     public void chatEntryPointsHaveAccessibleLabels() {
         try (ActivityScenario<HomeActivity> scenario = ActivityScenario.launch(HomeActivity.class)) {
             scenario.onActivity(activity -> {

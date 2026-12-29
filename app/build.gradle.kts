@@ -56,11 +56,9 @@ dependencies {
 
     implementation(platform("com.google.firebase:firebase-bom:34.18.0"))
     implementation("com.google.firebase:firebase-functions")
-    implementation("com.google.firebase:firebase-analytics")
     implementation("com.google.firebase:firebase-auth") // Firebase
     implementation("com.google.firebase:firebase-storage")
     implementation("com.google.firebase:firebase-firestore")
-    implementation("com.google.firebase:firebase-config")
 
     // Firebase App Check (Play Integrity) - Güvenlik Kalkanı
     implementation("com.google.firebase:firebase-appcheck-playintegrity")
