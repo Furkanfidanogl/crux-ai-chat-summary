@@ -2,12 +2,27 @@ package com.furkanfidanoglu.cruxaisummarize.util.helpers;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.os.Bundle;
+import androidx.core.view.WindowCompat;
 
 import androidx.appcompat.app.AppCompatActivity;
 
 import java.util.Locale;
 
 public class BaseActivity extends AppCompatActivity {
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        // The theme supplies transparent bars. Each screen applies its own safe insets.
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        boolean light = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                != Configuration.UI_MODE_NIGHT_YES;
+        var bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        bars.setAppearanceLightStatusBars(light);
+        bars.setAppearanceLightNavigationBars(light);
+    }
 
     @Override
     protected void attachBaseContext(Context newBase) {

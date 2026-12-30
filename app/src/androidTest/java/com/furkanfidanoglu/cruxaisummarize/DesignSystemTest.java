@@ -359,14 +359,94 @@ public class DesignSystemTest {
         }
     }
 
-    @Test public void homeAndLoginStayPortraitWhenDeviceRequestsLandscape() {
-        try (ActivityScenario<HomeActivity> home = ActivityScenario.launch(HomeActivity.class)) {
-            home.onActivity(activity -> assertEquals(android.content.res.Configuration.ORIENTATION_PORTRAIT,
-                    activity.getResources().getConfiguration().orientation));
+    @Test public void restoredLinkSheetReturnsUrlToOriginalChat() {
+        try (var screen = ActivityScenario.launch(HomeActivity.class)) {
+            String url = "https://example.test/article";
+            String[] original = new String[1];
+            screen.onActivity(a -> {
+                original[0] = SessionManager.getInstance().getActiveChatId();
+                assertNotNull(original[0]);
+                a.findViewById(R.id.btnAttach).performClick();
+                a.findViewById(R.id.menuLink).performClick();
+                var host = a.getSupportFragmentManager().findFragmentById(R.id.nav_host_fragment);
+                var manager = host.getChildFragmentManager();
+                manager.executePendingTransactions();
+                var panel = manager.findFragmentByTag("LinkBottomSheet");
+                ((EditText) panel.requireView().findViewById(R.id.etLinkInput)).setText(url);
+            });
+            screen.recreate();
+            screen.onActivity(a -> {
+                var host = a.getSupportFragmentManager().findFragmentById(R.id.nav_host_fragment);
+                var manager = host.getChildFragmentManager();
+                var panel = manager.findFragmentByTag("LinkBottomSheet");
+                assertEquals(original[0], SessionManager.getInstance().getActiveChatId());
+                EditText field = panel.requireView().findViewById(R.id.etLinkInput);
+                assertFalse(field.isSaveEnabled());
+                assertEquals(url, field.getText().toString());
+                java.util.List<String> results = new java.util.ArrayList<>();
+                manager.setFragmentResultListener("crux.link.selected", a, (key, result) -> {
+                    assertEquals(original[0], result.getString("chat"));
+                    results.add(result.getString("url"));
+                });
+                panel.requireView().findViewById(R.id.btnSummarizeLink).performClick();
+                assertEquals(java.util.Collections.singletonList(url), results);
+            });
         }
-        try (ActivityScenario<MainActivity> login = ActivityScenario.launch(MainActivity.class)) {
-            login.onActivity(activity -> assertEquals(android.content.res.Configuration.ORIENTATION_PORTRAIT,
-                    activity.getResources().getConfiguration().orientation));
+    }
+
+    @Test public void windowsAllowRotationAndKeepControlsWithinSafeBounds() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        for (Class<?> type : new Class<?>[]{HomeActivity.class, MainActivity.class,
+                com.furkanfidanoglu.cruxaisummarize.view.SplashActivity.class}) {
+            var info = context.getPackageManager().getActivityInfo(
+                    new android.content.ComponentName(context, type), 0);
+            assertEquals(type.getSimpleName(), android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+                    info.screenOrientation);
+        }
+        try (var home = ActivityScenario.launch(HomeActivity.class)) {
+            home.onActivity(a -> ((EditText) a.findViewById(R.id.etMessage)).setText("draft 131"));
+            rotateAndCheck(home, R.id.homeContent, R.id.openNavigation, R.id.etMessage);
+            home.onActivity(a -> assertEquals("draft 131",
+                    ((EditText) a.findViewById(R.id.etMessage)).getText().toString()));
+        }
+        try (var login = ActivityScenario.launch(MainActivity.class)) {
+            rotateAndCheck(login, R.id.main, R.id.authHeader, R.id.nav_host_fragment_auth);
+        }
+    }
+
+    private static <A extends android.app.Activity> void rotateAndCheck(
+            ActivityScenario<A> screen, int rootId, int topId, int bottomId) {
+        for (int direction : new int[]{android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT}) {
+            screen.onActivity(a -> a.setRequestedOrientation(direction));
+            long deadline = SystemClock.uptimeMillis() + 6000;
+            boolean[] ready = {false};
+            do {
+                SystemClock.sleep(80);
+                screen.onActivity(a -> {
+                    View root = a.findViewById(rootId);
+                    if (!root.isLaidOut() || root.isLayoutRequested() || root.getHeight() == 0
+                            || (root.getWidth() > root.getHeight()) !=
+                            (direction == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)) return;
+                    var insets = androidx.core.view.ViewCompat.getRootWindowInsets(root);
+                    if (insets == null) return;
+                    var bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                            | androidx.core.view.WindowInsetsCompat.Type.displayCutout()
+                            | androidx.core.view.WindowInsetsCompat.Type.ime());
+                    Rect bounds = new Rect(bars.left, bars.top, root.getWidth() - bars.right,
+                            root.getHeight() - bars.bottom);
+                    for (int id : new int[]{topId, bottomId}) {
+                        View control = a.findViewById(id);
+                        if (!control.isShown() || control.getHeight() == 0) return;
+                        int[] xy = new int[2];
+                        control.getLocationInWindow(xy);
+                        if (!bounds.contains(xy[0], xy[1], xy[0] + control.getWidth(),
+                                xy[1] + control.getHeight())) return;
+                    }
+                    ready[0] = true;
+                });
+            } while (!ready[0] && SystemClock.uptimeMillis() < deadline);
+            assertTrue("Safe bounds for root " + rootId + " orientation " + direction, ready[0]);
         }
     }
 

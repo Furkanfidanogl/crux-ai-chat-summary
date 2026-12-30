@@ -345,6 +345,15 @@ public class TextDoc extends Fragment {
         setupRecyclerView();
         setupPermissions();
         setupClickListeners();
+        // The dialog is recreated independently on rotation. Only its original chat may send.
+        getParentFragmentManager().setFragmentResultListener(LinkBottomSheetFragment.RESULT,
+                getViewLifecycleOwner(), (key, result) -> {
+                    String url = result.getString(LinkBottomSheetFragment.URL);
+                    if (url != null && currentChatId != null
+                            && currentChatId.equals(result.getString(LinkBottomSheetFragment.CHAT))) {
+                        send(url, true);
+                    }
+                });
         setupBackPressHandler();
         sessionManager.setListener(chatListener);
         previousComposerChat = savedInstanceState == null ? currentChatId
@@ -929,13 +938,10 @@ public class TextDoc extends Fragment {
     }
 
     private void showLinkBottomSheet() {
-        String chat = currentChatId;
         LinkBottomSheetFragment bottomSheet = new LinkBottomSheetFragment();
-        bottomSheet.setListener(url -> {
-            if (binding != null && !isLoading && Objects.equals(chat, currentChatId)) {
-                send(url, true);
-            }
-        });
+        Bundle args = new Bundle();
+        args.putString(LinkBottomSheetFragment.CHAT, currentChatId);
+        bottomSheet.setArguments(args);
         bottomSheet.show(getParentFragmentManager(), "LinkBottomSheet");
     }
 
