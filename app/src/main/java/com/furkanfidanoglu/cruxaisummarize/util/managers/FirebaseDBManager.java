@@ -1,5 +1,7 @@
 package com.furkanfidanoglu.cruxaisummarize.util.managers;
 
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.util.Log;
 
@@ -26,7 +28,11 @@ import com.google.firebase.storage.StorageReference;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.Locale;
 
 public class FirebaseDBManager {
@@ -253,10 +259,12 @@ public class FirebaseDBManager {
                     WriteBatch batch = db.batch();
                     List<Task<Void>> attachments = new ArrayList<>();
                     for (DocumentSnapshot doc : page) {
-                        MessageModel message = doc.toObject(MessageModel.class);
-                        if (message != null) {
-                            attachments.add(deleteAllMediaOfMessage(owner, chat.getId(),
-                                    doc.getId(), message));
+                        // A malformed legacy text field must not block removal of valid attachments.
+                        for (String field : new String[]{"imageUrl", "audioUrl", "docUrl"}) {
+                            Object url = doc.get(field);
+                            if (url instanceof String) {
+                                attachments.add(deleteFileTask(owner, chat.getId(), doc.getId(), (String) url));
+                            }
                         }
                         batch.delete(doc.getReference());
                     }
@@ -274,26 +282,33 @@ public class FirebaseDBManager {
     private FirebaseUser clearingOwner;
     private Task<Void> clearing;
 
-    // A recreated History view must not repopulate from a partially deleted page.
-    public Task<Void> pendingClear(FirebaseUser owner) {
+    // A request belongs to one account. Freeze the exact IDs before the first
+    // destructive write. A restart must never clear newer conversations.
+    private SharedPreferences clearJournal() {
+        return app.getApplicationContext().getSharedPreferences("history-clear", Context.MODE_PRIVATE);
+    }
+
+    public synchronized Task<Void> pendingClear(FirebaseUser owner) {
         return owner != null && owner == clearingOwner ? clearing : null;
     }
 
-    public void deleteAllHistory(DeleteCallback callback) {
+    public synchronized Task<Void> resumeClear(FirebaseUser owner) {
+        if (!currentSession(owner)) return null;
+        if (pendingClear(owner) != null) return clearing;
+        String uid = owner.getUid();
+        long cutoff = clearJournal().getLong("start:" + uid, 0);
+        if (cutoff == 0) return null;
+        return startClear(owner, cutoff, true);
+    }
+
+    public synchronized void deleteAllHistory(DeleteCallback callback) {
         FirebaseUser owner = FirebaseAuth.getInstance().getCurrentUser();
         if (owner == null) {
             callback.onError("User not authenticated.");
             return;
         }
         if (pendingClear(owner) == null) {
-            clearingOwner = owner;
-            clearing = deleteHistoryPage(owner, null);
-            clearing.addOnCompleteListener(done -> {
-                if (clearing == done) {
-                    clearing = null;
-                    clearingOwner = null;
-                }
-            });
+            startClear(owner, System.currentTimeMillis(), false);
         }
         clearing.addOnSuccessListener(unused -> callback.onSuccess())
                 .addOnFailureListener(error -> {
@@ -302,30 +317,103 @@ public class FirebaseDBManager {
                 });
     }
 
-    private Task<Void> deleteHistoryPage(FirebaseUser owner, DocumentSnapshot cursor) {
-        if (!currentSession(owner)) return Tasks.forException(new IllegalStateException("Account changed."));
-        com.google.firebase.firestore.Query query = db.collection(COLLECTION_USERS).document(owner.getUid())
-                .collection("chats").orderBy(com.google.firebase.firestore.FieldPath.documentId()).limit(50);
-        if (cursor != null) query = query.startAfter(cursor);
-        return query.get(com.google.firebase.firestore.Source.SERVER).continueWithTask(result -> {
-            if (!result.isSuccessful()) {
-                if (cursor == null) throw new ClearNotStarted();
-                throw new IllegalStateException("History cleanup incomplete.", result.getException());
+    private Task<Void> startClear(FirebaseUser owner, long cutoff, boolean resume) {
+        String uid = owner.getUid();
+        String start = "start:" + uid;
+        String targets = "targets:" + uid;
+        SharedPreferences journal = clearJournal();
+        clearingOwner = owner;
+        Set<String> saved = resume ? journal.getStringSet(targets, null) : null;
+        Task<Void> work;
+        if (saved != null) {
+            work = purgeHistory(owner, new ArrayList<>(saved), 0);
+        } else {
+            // Keep the previous request intact if a second attempt starts offline.
+            boolean fresh = !resume && !journal.contains(start);
+            if (fresh && !journal.edit().putLong(start, cutoff).commit()) {
+                journal.edit().remove(start).apply();
+                work = Tasks.forException(new ClearNotStarted());
+            } else {
+                ArrayList<String> ids = new ArrayList<>();
+                work = collectHistory(owner, null, cutoff, ids)
+                        .continueWithTask(result -> {
+                            if (!result.isSuccessful()) {
+                                if (fresh && currentSession(owner)) journal.edit().remove(start).apply();
+                                throw new ClearNotStarted();
+                            }
+                            // Large histories can have thousands of IDs. Flush them off the UI thread.
+                            return Tasks.call(java.util.concurrent.ForkJoinPool.commonPool(), () -> {
+                                if (!currentSession(owner) || !journal.edit().putLong(start, cutoff)
+                                        .putStringSet(targets, new HashSet<>(ids)).commit()) {
+                                    throw new IllegalStateException("Cannot persist history cleanup.");
+                                }
+                                return true;
+                            }).onSuccessTask(ready -> purgeHistory(owner, ids, 0));
+                        });
             }
-            com.google.firebase.firestore.QuerySnapshot chats = result.getResult();
-            Task<Void> deletion = Tasks.forResult(null);
-            DocumentSnapshot last = null;
-            for (DocumentSnapshot snapshot : chats) {
-                last = snapshot;
-                DocumentReference chat = snapshot.getReference();
-                deletion = deletion.onSuccessTask(unused -> currentSession(owner)
-                        ? chat.update("deleting", true)
-                        : Tasks.<Void>forException(new IllegalStateException("Account changed.")))
-                        .onSuccessTask(unused -> deleteChatPage(owner, chat));
+        }
+        clearing = work.onSuccessTask(unused -> {
+            if (currentSession(owner) && journal.getLong(start, 0) == cutoff) {
+                journal.edit().remove(start).remove(targets).apply();
             }
-            DocumentSnapshot next = last;
-            return chats.size() < 50 ? deletion : deletion.onSuccessTask(unused -> deleteHistoryPage(owner, next));
+            return Tasks.forResult(null);
         });
+        clearing.addOnCompleteListener(done -> {
+            synchronized (FirebaseDBManager.this) {
+                if (clearing == done) {
+                    clearing = null;
+                    clearingOwner = null;
+                }
+            }
+        });
+        return clearing;
+    }
+
+    private Task<Void> collectHistory(FirebaseUser owner, DocumentSnapshot cursor, long cutoff,
+                                      List<String> ids) {
+        if (!currentSession(owner)) return Tasks.forException(new IllegalStateException("Account changed."));
+        Query query = db.collection(COLLECTION_USERS).document(owner.getUid()).collection("chats")
+                .orderBy(com.google.firebase.firestore.FieldPath.documentId()).limit(50);
+        if (cursor != null) query = query.startAfter(cursor);
+        return query.get(Source.SERVER).onSuccessTask(page -> {
+            for (DocumentSnapshot chat : page) {
+                // Completed tombstones block delayed writes and hold no user content.
+                if (Boolean.TRUE.equals(chat.get("deleting")) && chat.getData().size() == 1) continue;
+                Object stamp = chat.get("timestamp");
+                if (stamp instanceof Timestamp && ((Timestamp) stamp).toDate().getTime() > cutoff) continue;
+                ids.add(chat.getId());
+            }
+            return page.size() < 50 ? Tasks.forResult(null)
+                    : collectHistory(owner, page.getDocuments().get(page.size() - 1), cutoff, ids);
+        });
+    }
+
+    private Task<Void> purgeHistory(FirebaseUser owner, List<String> ids, int offset) {
+        if (!currentSession(owner)) return Tasks.forException(new IllegalStateException("Account changed."));
+        if (offset >= ids.size()) return Tasks.forResult(null);
+        var chats = db.collection(COLLECTION_USERS).document(owner.getUid()).collection("chats");
+        WriteBatch batch = db.batch();
+        Map<String, Object> marker = new HashMap<>();
+        marker.put("deleting", true);
+        marker.put("cleanupPending", true);
+        int end = Math.min(offset + 400, ids.size());
+        for (int i = offset; i < end; i++) {
+            batch.set(chats.document(ids.get(i)), marker);
+        }
+        // Remove all previews and conversation memory before the slower media deletes.
+        return batch.commit().onSuccessTask(unused -> end < ids.size()
+                ? purgeHistory(owner, ids, end) : deleteContents(owner, ids, 0));
+    }
+
+    private Task<Void> deleteContents(FirebaseUser owner, List<String> ids, int offset) {
+        var chats = db.collection(COLLECTION_USERS).document(owner.getUid()).collection("chats");
+        List<Task<Void>> tasks = new ArrayList<>();
+        int end = Math.min(offset + 4, ids.size());
+        for (int i = offset; i < end; i++) {
+            tasks.add(deleteChatPage(owner, chats.document(ids.get(i))));
+        }
+        return Tasks.whenAll(tasks).onSuccessTask(unused -> end < ids.size()
+                ? deleteContents(owner, ids, end) : Tasks.forResult(null));
     }
 
     // Storage deletion always uses a canonical path rooted at the app's own bucket. A URL can only
@@ -356,23 +444,6 @@ public class FirebaseDBManager {
         return error instanceof com.google.firebase.storage.StorageException
                 && ((com.google.firebase.storage.StorageException) error).getErrorCode()
                 == com.google.firebase.storage.StorageException.ERROR_OBJECT_NOT_FOUND;
-    }
-
-    // 🔥 YENİ - message içindeki tüm medyaları sil
-    private Task<Void> deleteAllMediaOfMessage(FirebaseUser owner, String chatId, String messageId,
-                                               MessageModel msg) {
-        List<Task<Void>> tasks = new ArrayList<>();
-
-        if (msg.getImageUrl() != null)
-            tasks.add(deleteFileTask(owner, chatId, messageId, msg.getImageUrl()));
-
-        if (msg.getAudioUrl() != null)
-            tasks.add(deleteFileTask(owner, chatId, messageId, msg.getAudioUrl()));
-
-        if (msg.getDocUrl() != null)
-            tasks.add(deleteFileTask(owner, chatId, messageId, msg.getDocUrl()));
-
-        return Tasks.whenAll(tasks);
     }
 
     private static final int MESSAGE_PAGE_SIZE = 96;

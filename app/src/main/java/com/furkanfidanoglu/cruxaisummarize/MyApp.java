@@ -1,6 +1,8 @@
 package com.furkanfidanoglu.cruxaisummarize;
 
 import android.app.Application;
+import com.furkanfidanoglu.cruxaisummarize.util.managers.FirebaseDBManager;
+import com.google.firebase.auth.FirebaseAuth;
 
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.appcheck.FirebaseAppCheck;
@@ -23,5 +25,10 @@ public class MyApp extends Application {
                             .build());
             AppCheckProviderInstaller.install(FirebaseAppCheck.getInstance());
         }
+        FirebaseAuth.getInstance().addAuthStateListener(auth -> {
+            if (auth.getCurrentUser() != null) {
+                FirebaseDBManager.getInstance().resumeClear(auth.getCurrentUser());
+            }
+        });
     }
 }
