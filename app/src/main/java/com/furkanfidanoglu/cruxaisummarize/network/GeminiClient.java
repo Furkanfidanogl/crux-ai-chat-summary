@@ -69,7 +69,16 @@ public final class GeminiClient {
             payload.put("mediaUrl", mediaUrl);
             payload.put("mediaType", mediaType);
         }
-        executor.execute(() -> sendWithRetry(resources, payload, callback, owner, canceled, 0, started));
+        AppVerification.check().addOnCompleteListener(executor, check -> {
+            if (check.isSuccessful()) {
+                sendWithRetry(resources, payload, callback, owner, canceled, 0, started);
+                return;
+            }
+            activeRequests.decrementAndGet();
+            if (canceled.getAsBoolean() || owner != FirebaseAuth.getInstance().getCurrentUser()) return;
+            int message = AppVerification.message(check.getException(), R.string.crux_app_verification);
+            notifyError(callback, new GeminiException(GeminiErrorType.VERIFICATION, resources.getString(message)));
+        });
     }
 
     private boolean tryAcquireRequestSlot() {
@@ -184,7 +193,7 @@ public final class GeminiClient {
 
                 case UNAUTHENTICATED:
                     return new GeminiException(GeminiErrorType.AUTH,
-                            resources.getString(R.string.error_auth));
+                            resources.getString(R.string.crux_request_verification));
 
                 case PERMISSION_DENIED:
                     if (serverMsg.contains("safety")) {
@@ -195,8 +204,8 @@ public final class GeminiClient {
                         return new GeminiException(GeminiErrorType.SAFETY,
                                 resources.getString(R.string.error_recitation));
                     }
-                    return new GeminiException(GeminiErrorType.AUTH,
-                            resources.getString(R.string.error_auth));
+                    return new GeminiException(GeminiErrorType.ACCESS,
+                            resources.getString(R.string.perm_denied));
 
                 case RESOURCE_EXHAUSTED:
                     if (ffe.getDetails() instanceof Map) {
@@ -291,7 +300,7 @@ public final class GeminiClient {
     }
 
     public enum GeminiErrorType {
-        NETWORK, QUOTA, AUTH, SAFETY, EMPTY_RESPONSE,
+        NETWORK, QUOTA, AUTH, ACCESS, VERIFICATION, SAFETY, EMPTY_RESPONSE,
         INITIALIZING, UNKNOWN, TIMEOUT, OVERLOADED
     }
 

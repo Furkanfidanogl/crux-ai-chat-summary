@@ -1,0 +1,4 @@
+<resources>
+    <string name="crux_app_verification">Crux에서 이 기기를 확인할 수 없습니다. 인터넷 연결을 확인하고 Google Play 서비스를 업데이트한 후 다시 시도하세요.</string>
+    <string name="crux_request_verification">요청을 확인할 수 없습니다. 로그인 상태를 확인한 후 다시 시도하세요.</string>
+</resources>

@@ -1,5 +1,6 @@
 package com.furkanfidanoglu.cruxaisummarize.util.managers;
 
+import com.furkanfidanoglu.cruxaisummarize.network.AppVerification;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
@@ -210,7 +211,7 @@ public final class ChatDelivery {
         if (needsUpload || (linkPrefix != null && prompt == null)) {
             com.furkanfidanoglu.cruxaisummarize.network.CruxUsage.load(owner).addOnCompleteListener(task -> {
                 if (!current(version)) return;
-                if (!task.isSuccessful()) fail(version, R.string.crux_usage_unavailable);
+                if (!task.isSuccessful()) fail(version, AppVerification.message(task.getException(), R.string.crux_usage_unavailable));
                 else if (task.getResult().remaining < parts.size()) fail(version, R.string.crux_no_file_credit);
                 else prepare(version);
             });

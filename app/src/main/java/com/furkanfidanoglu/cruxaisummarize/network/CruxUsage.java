@@ -1,6 +1,7 @@
 package com.furkanfidanoglu.cruxaisummarize.network;
 
 import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.functions.FirebaseFunctions;
@@ -44,15 +45,19 @@ public final class CruxUsage {
     }
 
     public static Task<CruxUsage> load(FirebaseUser account) {
-        return FirebaseFunctions.getInstance().getHttpsCallable("cruxUsageV3")
-                .withTimeout(35, TimeUnit.SECONDS).call()
-                .continueWith(task -> {
-                    if (account != FirebaseAuth.getInstance().getCurrentUser()) {
-                        throw new IllegalStateException("Account changed.");
-                    }
-                    Object data = task.getResult().getData();
-                    if (!(data instanceof Map)) throw new IllegalStateException("Missing usage status.");
-                    return new CruxUsage((Map<?, ?>) data);
-                });
+        return AppVerification.check().onSuccessTask(ignored -> {
+            if (account == null || account != FirebaseAuth.getInstance().getCurrentUser()) {
+                throw new IllegalStateException("Account changed.");
+            }
+            return FirebaseFunctions.getInstance().getHttpsCallable("cruxUsageV3")
+                    .withTimeout(35, TimeUnit.SECONDS).call();
+        }).onSuccessTask(result -> {
+            if (account != FirebaseAuth.getInstance().getCurrentUser()) {
+                throw new IllegalStateException("Account changed.");
+            }
+            Object data = result.getData();
+            if (!(data instanceof Map)) throw new IllegalStateException("Missing usage status.");
+            return Tasks.forResult(new CruxUsage((Map<?, ?>) data));
+        });
     }
 }

@@ -1,5 +1,6 @@
 package com.furkanfidanoglu.cruxaisummarize.fragment;
 
+import com.furkanfidanoglu.cruxaisummarize.network.AppVerification;
 import com.furkanfidanoglu.cruxaisummarize.util.helpers.CruxNotice;
 
 import android.content.Context;
@@ -112,7 +113,7 @@ public class TextDoc extends Fragment {
                     || owner != FirebaseAuth.getInstance().getCurrentUser() || sessionManager.isTemporary()
                     || screen.layoutAttachments.getVisibility() != View.VISIBLE) return;
             if (!task.isSuccessful()) {
-                screen.creditNotice.setText(R.string.crux_usage_unavailable);
+                screen.creditNotice.setText(AppVerification.message(task.getException(), R.string.crux_usage_unavailable));
                 screen.creditNotice.setVisibility(View.VISIBLE);
                 return;
             }

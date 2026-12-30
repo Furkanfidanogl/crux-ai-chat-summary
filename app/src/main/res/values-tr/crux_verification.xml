@@ -1,0 +1,4 @@
+<resources>
+    <string name="crux_app_verification">Crux bu cihazı doğrulayamadı. Bağlantını kontrol et, Google Play Hizmetleri’ni güncelle ve tekrar dene.</string>
+    <string name="crux_request_verification">İstek doğrulanamadı. Oturumunu kontrol edip tekrar dene.</string>
+</resources>

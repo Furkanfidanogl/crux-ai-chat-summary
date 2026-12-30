@@ -1,0 +1,4 @@
+<resources>
+    <string name="crux_app_verification">Crux konnte dieses Gerät nicht bestätigen. Prüfe deine Verbindung, aktualisiere die Google Play-Dienste und versuche es erneut.</string>
+    <string name="crux_request_verification">Die Anfrage konnte nicht bestätigt werden. Prüfe deine Anmeldung und versuche es erneut.</string>
+</resources>

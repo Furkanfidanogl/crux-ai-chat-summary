@@ -1,5 +1,6 @@
 package com.furkanfidanoglu.cruxaisummarize.fragment;
 
+import com.furkanfidanoglu.cruxaisummarize.network.AppVerification;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
@@ -186,7 +187,7 @@ public class Plans extends Fragment {
                 screen.tvFreeLimit.setText(getString(R.string.crux_daily_credits, usage.freeLimit));
                 screen.tvPremiumLimit.setText(highlightCredits(usage.premiumLimit));
             } else {
-                screen.tvUsage.setText(R.string.crux_usage_unavailable);
+                screen.tvUsage.setText(AppVerification.message(task.getException(), R.string.crux_usage_unavailable));
                 screen.tvFreeLimit.setText(getString(R.string.crux_daily_credits, 10));
                 screen.tvPremiumLimit.setText(highlightCredits(30));
             }
