@@ -8,6 +8,8 @@ import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.lifecycle.ViewModel;
+import androidx.lifecycle.ViewModelProvider;
 
 import com.furkanfidanoglu.cruxaisummarize.R;
 import com.furkanfidanoglu.cruxaisummarize.databinding.BottomSheetLinkBinding;
@@ -16,14 +18,14 @@ import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 public class LinkBottomSheetFragment extends BottomSheetDialogFragment {
 
     private BottomSheetLinkBinding binding;
-    private OnLinkSelectedListener listener;
+    static final String RESULT = "crux.link.selected";
+    static final String CHAT = "chat";
+    static final String URL = "url";
 
-    public interface OnLinkSelectedListener {
-        void onLinkSummarize(String url);
-    }
-
-    public void setListener(OnLinkSelectedListener listener) {
-        this.listener = listener;
+    // URLs may contain private query parameters. Keep the draft in RAM only,
+    // scoped to this dialog. Never put it in saved instance state.
+    public static final class LinkDraft extends ViewModel {
+        String text = "";
     }
 
     @Nullable
@@ -42,15 +44,21 @@ public class LinkBottomSheetFragment extends BottomSheetDialogFragment {
         }
         binding.linkPreview.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
 
+        LinkDraft draft = new ViewModelProvider(this).get(LinkDraft.class);
         binding.etLinkInput.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             public void onTextChanged(CharSequence s, int start, int before, int count) {}
             public void afterTextChanged(android.text.Editable value) {
+                draft.text = value.toString();
                 try {
                     binding.linkPreview.setText(WebScraper.origin(WebScraper.normalize(value.toString())));
                 } catch (IllegalArgumentException invalid) { binding.linkPreview.setText(""); }
             }
         });
+        if (!draft.text.isEmpty()) {
+            binding.etLinkInput.setText(draft.text);
+            binding.etLinkInput.setSelection(draft.text.length());
+        }
         binding.btnSummarizeLink.setOnClickListener(v -> {
             try {
                 okhttp3.HttpUrl link = WebScraper.normalize(binding.etLinkInput.getText().toString());
@@ -61,7 +69,11 @@ public class LinkBottomSheetFragment extends BottomSheetDialogFragment {
                         return;
                     }
                 }
-                if (listener != null) listener.onLinkSummarize(link.toString());
+                if (getArguments() == null) return;
+                Bundle result = new Bundle();
+                result.putString(CHAT, requireArguments().getString(CHAT));
+                result.putString(URL, link.toString());
+                getParentFragmentManager().setFragmentResult(RESULT, result);
                 dismiss();
             } catch (IllegalArgumentException invalid) {
                 binding.etLinkInput.setError(getString(R.string.error_invalid_website));
@@ -84,6 +96,5 @@ public class LinkBottomSheetFragment extends BottomSheetDialogFragment {
     public void onDestroyView() {
         super.onDestroyView();
         binding = null;
-        listener = null;
     }
 }
