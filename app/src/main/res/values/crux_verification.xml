@@ -1,0 +1,4 @@
+<resources>
+    <string name="crux_app_verification">Crux could not verify this device. Check your connection, update Google Play services and try again.</string>
+    <string name="crux_request_verification">Crux could not verify this request. Check your sign-in and try again.</string>
+</resources>
