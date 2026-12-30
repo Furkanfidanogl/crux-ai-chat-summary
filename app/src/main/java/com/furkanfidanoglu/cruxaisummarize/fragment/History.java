@@ -64,7 +64,7 @@ public class History extends Fragment {
 
         binding.btnDeleteAll.setOnClickListener(v -> showDeleteAllConfirmationDialog());
 
-        com.google.android.gms.tasks.Task<Void> clearing = FirebaseDBManager.getInstance().pendingClear(owner);
+        com.google.android.gms.tasks.Task<Void> clearing = FirebaseDBManager.getInstance().resumeClear(owner);
         if (clearing == null) loadHistoryFromFirebase();
         else {
             deleting = true;
